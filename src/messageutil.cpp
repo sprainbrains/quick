@@ -482,7 +482,7 @@ void handleMessageAction(TgObject &row, TgObject message, TgObject sender, TgLis
         row["messageText"] = QString("transferred data from the \"" + action["text"].toString() + "\" button to the bot");
         break;
     case MessageActionGiftPremium:
-        row["messageText"] = QString("sent you a Telegram Premium gift for " + action["months"].toString() + " months"); //TODO currencies
+        row["messageText"] = QString("sent you a Telegram Premium gift for " + action["days"].toString() + " days"); //TODO currencies
         break;
     case MessageActionTopicCreate:
         row["messageText"] = QString("created the topic " + action["title"].toString());
@@ -523,10 +523,7 @@ void handleMessageAction(TgObject &row, TgObject message, TgObject sender, TgLis
         row["messageText"] = QString("shared a peer to the bot");
         break;
     case MessageActionSetChatWallPaper:
-        row["messageText"] = QString("changed the chat wallpaper");
-        break;
-    case MessageActionSetSameChatWallPaper:
-        row["messageText"] = QString("changed the same chat wallpaper");
+        row["messageText"] = action["same"].toBool() ? QString("changed the same chat wallpaper") : QString("changed the chat wallpaper");
         break;
     case MessageActionGiftCode:
         row["messageText"] = QString("sent you a gift code");

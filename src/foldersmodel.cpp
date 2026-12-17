@@ -181,6 +181,8 @@ TgObject FoldersModel::createRow(TgObject filter)
         return filter;
     }
 
+    filter["title"] = filter["title"].toMap()["text"].toString();
+
     static QHash<QString, QString> iconsMap = getIconsMap();
     QString icon = iconsMap[filter["emoticon"].toString()];
     if (!icon.isEmpty()) {
@@ -254,7 +256,8 @@ bool FoldersModel::matchesFilter(TgObject filter, TgObject peer)
     if (filter["exclude_read"].toBool() && !peer["unread_mark"].toBool()
             && !peer["unread_count"].toBool()
             && !peer["unread_mentions_count"].toBool()
-            && !peer["unread_reactions_count"].toBool()) {
+            && !peer["unread_reactions_count"].toBool()
+            && !peer["unread_poll_votes_count"].toBool()) {
         return false;
     }
 
