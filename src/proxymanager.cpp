@@ -2,7 +2,9 @@
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QSettings>
+#include <QTcpSocket>
 #include <QVariantMap>
 #if QT_VERSION >= 0x050000
 #include <QStandardPaths>
@@ -24,16 +26,24 @@ static QString proxySettingsFile()
 ProxyManager::ProxyManager(QObject *parent)
     : QObject(parent)
     , _proxies()
+    , _pings()
     , _activeIndex(-1)
     , _client(0)
     , _lastError()
+    , _autoSwitchTimer()
+    , _autoSwitchEnabled(false)
+    , _autoSwitchInterval(60)
 {
+    _autoSwitchTimer.setSingleShot(false);
+    connect(&_autoSwitchTimer, &QTimer::timeout, this, &ProxyManager::autoSwitchTimeout);
     load();
+    updateAutoSwitchTimer();
 }
 
 void ProxyManager::load()
 {
     _proxies.clear();
+    _pings.clear();
     QSettings settings(proxySettingsFile(), QSettings::IniFormat);
     const int count = settings.beginReadArray("proxies");
     for (int i = 0; i < count; ++i) {
@@ -49,14 +59,23 @@ void ProxyManager::load()
             if (!parseProxySecret(settings.value("secret").toString(), proxy.secret, &error))
                 continue;
         }
-        if (proxy.isValid())
+        if (proxy.isValid()) {
             _proxies.append(proxy);
+            _pings.append(-2);
+        }
     }
     settings.endArray();
 
     _activeIndex = settings.value("active", -1).toInt();
     if (_activeIndex < -1 || _activeIndex >= _proxies.size())
         _activeIndex = -1;
+
+    _autoSwitchEnabled = settings.value("autoSwitch", false).toBool();
+    _autoSwitchInterval = settings.value("autoSwitchInterval", 60).toInt();
+    if (_autoSwitchInterval < 1)
+        _autoSwitchInterval = 1;
+    if (_autoSwitchInterval > 86400)
+        _autoSwitchInterval = 86400;
 }
 
 void ProxyManager::save()
@@ -76,10 +95,12 @@ void ProxyManager::save()
     }
     settings.endArray();
     settings.setValue("active", _activeIndex);
+    settings.setValue("autoSwitch", _autoSwitchEnabled);
+    settings.setValue("autoSwitchInterval", _autoSwitchInterval);
     settings.sync();
 }
 
-QVariantMap ProxyManager::proxyToMap(const TgProxyConfig &proxy) const
+QVariantMap ProxyManager::proxyToMap(const TgProxyConfig &proxy, int ping) const
 {
     QVariantMap map;
     map["type"] = proxy.typeString();
@@ -96,6 +117,7 @@ QVariantMap ProxyManager::proxyToMap(const TgProxyConfig &proxy) const
     map["username"] = proxy.username;
     map["password"] = proxy.password;
     map["secret"] = proxy.isMtproto() ? encodeProxySecret(proxy.secret) : QString();
+    map["ping"] = ping;
     return map;
 }
 
@@ -103,7 +125,7 @@ QVariantList ProxyManager::proxies() const
 {
     QVariantList list;
     for (int i = 0; i < _proxies.size(); ++i)
-        list.append(proxyToMap(_proxies.at(i)));
+        list.append(proxyToMap(_proxies.at(i), i < _pings.size() ? _pings.at(i) : -2));
     return list;
 }
 
@@ -130,6 +152,16 @@ QString ProxyManager::activeSummary() const
 QString ProxyManager::lastError() const
 {
     return _lastError;
+}
+
+bool ProxyManager::autoSwitchEnabled() const
+{
+    return _autoSwitchEnabled;
+}
+
+int ProxyManager::autoSwitchInterval() const
+{
+    return _autoSwitchInterval;
 }
 
 void ProxyManager::setError(const QString &error)
@@ -166,7 +198,7 @@ QVariantMap ProxyManager::parseProxyLink(QString link)
         result["error"] = error;
         return result;
     }
-    result = proxyToMap(config);
+    result = proxyToMap(config, -2);
     result["valid"] = true;
     return result;
 }
@@ -227,7 +259,10 @@ bool ProxyManager::addProxy(QString type, QString server, int port,
     }
     if (index < 0) {
         _proxies.append(proxy);
+        _pings.append(-2);
         index = _proxies.size() - 1;
+    } else if (index < _pings.size()) {
+        _pings[index] = -2;
     }
 
     _activeIndex = index;
@@ -236,6 +271,7 @@ bool ProxyManager::addProxy(QString type, QString server, int port,
     emit proxiesChanged();
     emit activeProxyChanged();
     applyActive();
+    pingProxy(index);
     return true;
 }
 
@@ -258,6 +294,8 @@ void ProxyManager::removeProxy(int index)
     if (index < 0 || index >= _proxies.size())
         return;
     _proxies.removeAt(index);
+    if (index < _pings.size())
+        _pings.removeAt(index);
     if (_activeIndex == index) {
         _activeIndex = -1;
     } else if (_activeIndex > index) {
@@ -268,4 +306,103 @@ void ProxyManager::removeProxy(int index)
     emit proxiesChanged();
     emit activeProxyChanged();
     applyActive();
+}
+
+void ProxyManager::finishPing(QTcpSocket *socket, const TgProxyConfig &proxy, int pingMs)
+{
+    if (!socket)
+        return;
+    if (socket->property("pingFinished").toBool())
+        return;
+    socket->setProperty("pingFinished", true);
+    socket->blockSignals(true);
+    socket->abort();
+    socket->deleteLater();
+
+    for (int i = 0; i < _proxies.size(); ++i) {
+        if (_proxies.at(i) == proxy && i < _pings.size() && _pings.at(i) == -1) {
+            _pings[i] = pingMs;
+            emit proxiesChanged();
+            break;
+        }
+    }
+}
+
+void ProxyManager::pingProxy(int index)
+{
+    if (index < 0 || index >= _proxies.size())
+        return;
+    if (index >= _pings.size())
+        _pings.append(-2);
+    _pings[index] = -1;
+    emit proxiesChanged();
+
+    const TgProxyConfig proxy = _proxies.at(index);
+    QTcpSocket *socket = new QTcpSocket(this);
+    QElapsedTimer timer;
+    timer.start();
+
+    QTimer *timeout = new QTimer(socket);
+    timeout->setSingleShot(true);
+    connect(timeout, &QTimer::timeout, this, [this, socket, proxy]() {
+        finishPing(socket, proxy, 0);
+    });
+    connect(socket, &QTcpSocket::connected, this, [this, socket, proxy, timer]() {
+        int ms = (int) timer.elapsed();
+        if (ms < 1)
+            ms = 1;
+        finishPing(socket, proxy, ms);
+    });
+    connect(socket, static_cast<void (QAbstractSocket::*)(QAbstractSocket::SocketError)>(&QAbstractSocket::error),
+            this, [this, socket, proxy](QAbstractSocket::SocketError) {
+        finishPing(socket, proxy, 0);
+    });
+    timeout->start(5000);
+    socket->connectToHost(proxy.server, proxy.port);
+}
+
+void ProxyManager::pingAll()
+{
+    for (int i = 0; i < _proxies.size(); ++i)
+        pingProxy(i);
+}
+
+void ProxyManager::updateAutoSwitchTimer()
+{
+    _autoSwitchTimer.stop();
+    if (_autoSwitchEnabled)
+        _autoSwitchTimer.start(qMax(1, _autoSwitchInterval) * 1000);
+}
+
+void ProxyManager::autoSwitchTimeout()
+{
+    if (!_autoSwitchEnabled || _proxies.isEmpty())
+        return;
+    const int next = _activeIndex < 0 ? 0 : (_activeIndex + 1) % _proxies.size();
+    if (next != _activeIndex)
+        setActiveProxy(next);
+}
+
+void ProxyManager::setAutoSwitchEnabled(bool enabled)
+{
+    if (_autoSwitchEnabled == enabled)
+        return;
+    _autoSwitchEnabled = enabled;
+    save();
+    updateAutoSwitchTimer();
+    emit autoSwitchSettingsChanged();
+}
+
+void ProxyManager::setAutoSwitchInterval(int seconds)
+{
+    if (seconds < 1)
+        seconds = 1;
+    if (seconds > 86400)
+        seconds = 86400;
+    if (_autoSwitchInterval == seconds)
+        return;
+    _autoSwitchInterval = seconds;
+    save();
+    updateAutoSwitchTimer();
+    emit autoSwitchSettingsChanged();
 }

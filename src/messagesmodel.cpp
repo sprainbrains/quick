@@ -6,6 +6,7 @@
 #include <QDateTime>
 #include <QUrl>
 #include <QDomDocument>
+#include <QRegularExpression>
 #include "avatardownloader.h"
 #ifndef KUTEGRAM_MOBILE
 #include <QFileDialog>

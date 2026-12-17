@@ -11,9 +11,40 @@ Rectangle {
     property string editType: "socks5"
     property bool fromLink: false
 
+    onVisibleChanged: {
+        if (visible && mode == "LIST" && proxyManager.proxies.length > 0)
+            proxyManager.pingAll();
+    }
+
     function openList() {
         mode = "LIST";
+        autoIntervalEdit.text = String(proxyManager.autoSwitchInterval);
         visible = true;
+    }
+
+    function pingLabel(ping) {
+        if (ping == -2)
+            return qsTr("Ping");
+        if (ping == -1)
+            return "...";
+        if (ping <= 0)
+            return qsTr("timeout");
+        return String(ping) + " " + qsTr("ms");
+    }
+
+    function toggleAutoSwitch() {
+        proxyManager.setAutoSwitchEnabled(!proxyManager.autoSwitchEnabled);
+    }
+
+    function applyAutoInterval() {
+        var seconds = parseInt(autoIntervalEdit.text, 10);
+        if (isNaN(seconds) || seconds < 1) {
+            snackBar.text = qsTr("Enter a valid interval in seconds.");
+            return;
+        }
+        proxyManager.setAutoSwitchInterval(seconds);
+        autoIntervalEdit.text = String(proxyManager.autoSwitchInterval);
+        snackBar.close();
     }
 
     function openAdd(data) {
@@ -123,7 +154,7 @@ Rectangle {
 
                         Column {
                             anchors.left: parent.left
-                            anchors.right: deleteButton.left
+                            anchors.right: pingText.left
                             anchors.leftMargin: 12 * kgScaling
                             anchors.rightMargin: 4 * kgScaling
                             anchors.verticalCenter: parent.verticalCenter
@@ -146,10 +177,28 @@ Rectangle {
 
                         MouseArea {
                             anchors.left: parent.left
-                            anchors.right: deleteButton.left
+                            anchors.right: pingText.left
                             anchors.top: parent.top
                             anchors.bottom: parent.bottom
                             onClicked: proxyManager.setActiveProxy(index)
+                        }
+
+                        Text {
+                            id: pingText
+                            anchors.right: deleteButton.left
+                            anchors.rightMargin: 4 * kgScaling
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 72 * kgScaling
+                            horizontalAlignment: Text.AlignRight
+                            elide: Text.ElideLeft
+                            text: proxyPage.pingLabel(modelData.ping)
+                            color: modelData.ping > 0 ? "#4CAF50" : "#8D8D8D"
+                            font.pixelSize: 10 * kgScaling
+
+                            MouseArea {
+                                anchors.fill: parent
+                                onClicked: proxyManager.pingProxy(index)
+                            }
                         }
 
                         Item {
@@ -181,6 +230,83 @@ Rectangle {
                     anchors.right: parent.right
                     text: qsTr("Add proxy")
                     onClicked: proxyPage.openAdd(null)
+                }
+
+                Button {
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    enabled: proxyManager.proxies.length > 0
+                    text: qsTr("Ping all")
+                    onClicked: proxyManager.pingAll()
+                }
+
+                Rectangle {
+                    width: parent.width
+                    height: 44 * kgScaling
+                    color: "#F5F5F5"
+                    radius: 4 * kgScaling
+
+                    Text {
+                        anchors.left: parent.left
+                        anchors.leftMargin: 12 * kgScaling
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: qsTr("Auto-switch proxy")
+                        font.pixelSize: 12 * kgScaling
+                    }
+
+                    Text {
+                        anchors.right: parent.right
+                        anchors.rightMargin: 12 * kgScaling
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: proxyManager.autoSwitchEnabled ? qsTr("On") : qsTr("Off")
+                        color: proxyManager.autoSwitchEnabled ? globalAccent : "#8D8D8D"
+                        font.bold: true
+                        font.pixelSize: 12 * kgScaling
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: proxyPage.toggleAutoSwitch()
+                    }
+                }
+
+                Rectangle {
+                    width: parent.width
+                    height: proxyManager.autoSwitchEnabled ? intervalColumn.height + 16 * kgScaling : 0
+                    visible: proxyManager.autoSwitchEnabled
+                    color: "#F5F5F5"
+                    radius: 4 * kgScaling
+
+                    Column {
+                        id: intervalColumn
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.leftMargin: 12 * kgScaling
+                        anchors.rightMargin: 12 * kgScaling
+                        anchors.top: parent.top
+                        anchors.topMargin: 8 * kgScaling
+                        spacing: 4 * kgScaling
+
+                        Text {
+                            text: qsTr("Auto-switch interval (seconds)")
+                            font.pixelSize: 10 * kgScaling
+                            color: "#8D8D8D"
+                        }
+
+                        LineEdit {
+                            id: autoIntervalEdit
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            text: String(proxyManager.autoSwitchInterval)
+                        }
+
+                        Button {
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            text: qsTr("Apply")
+                            onClicked: proxyPage.applyAutoInterval()
+                        }
+                    }
                 }
             }
         }

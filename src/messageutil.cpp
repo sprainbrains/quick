@@ -4,6 +4,7 @@
 #include "tgclient.h"
 #include <QDateTime>
 #include <QCoreApplication>
+#include <QRegularExpression>
 
 //TODO use SQLite
 TgList _globalUsers;
@@ -158,6 +159,46 @@ QString prepareDialogItemMessage(QString text, TgList entities)
     return text;
 }
 
+static void addProxyLinkEntities(const QString &text, TgList &entities)
+{
+    QRegularExpression pattern(QStringLiteral("(?:tg:(?://)?(?:proxy|socks5?|http|mtproto)\\?[^\\s<>\"]+|(?:https?://)?(?:www\\.)?(?:t\\.me|telegram\\.me|telegram\\.dog)/(?:proxy|socks|http)\\?[^\\s<>\"]+)"),
+                               QRegularExpression::CaseInsensitiveOption);
+    QRegularExpressionMatchIterator it = pattern.globalMatch(text);
+    while (it.hasNext()) {
+        const QRegularExpressionMatch match = it.next();
+        int start = match.capturedStart();
+        int length = match.capturedLength();
+        while (length > 0) {
+            const QChar c = text.at(start + length - 1);
+            if (QStringLiteral(".,;:!?)]}").contains(c))
+                --length;
+            else
+                break;
+        }
+        if (length <= 3)
+            continue;
+
+        bool overlaps = false;
+        for (int i = 0; i < entities.size(); ++i) {
+            const TgObject entity = entities[i].toMap();
+            const int offset = entity["offset"].toInt();
+            const int entityLength = entity["length"].toInt();
+            if (start < offset + entityLength && start + length > offset) {
+                overlaps = true;
+                break;
+            }
+        }
+        if (overlaps)
+            continue;
+
+        TgObject entity;
+        entity["_"] = TLType::MessageEntityUrl;
+        entity["offset"] = start;
+        entity["length"] = length;
+        entities.append(entity);
+    }
+}
+
 QString messageToHtml(QString text, TgList entities)
 {
     //TODO unite neighbour spoilers
@@ -165,6 +206,7 @@ QString messageToHtml(QString text, TgList entities)
         return text;
     }
 
+    addProxyLinkEntities(text, entities);
     qSort(entities.begin(), entities.end(), entitiesSorter);
 
     for (qint32 i = 0; i < text.length(); ++i) {

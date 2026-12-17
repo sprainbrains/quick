@@ -150,268 +150,268 @@ Click to reveal.</source>
     <context>
         <name>MessageUtil</name>
         <message>
-            <location filename="../src/messageutil.cpp" line="247" />
+            <location filename="../src/messageutil.cpp" line="289" />
             <source>created the group %1</source>
             <translation>создал(а) группу %1</translation>
         </message>
         <message>
-            <location filename="../src/messageutil.cpp" line="250" />
+            <location filename="../src/messageutil.cpp" line="292" />
             <source>changed group name to %1</source>
             <translation>изменил(а) название группы на %1</translation>
         </message>
         <message>
-            <location filename="../src/messageutil.cpp" line="253" />
+            <location filename="../src/messageutil.cpp" line="295" />
             <source>updated group photo</source>
             <translation>обновил(а) фото группы</translation>
         </message>
         <message>
-            <location filename="../src/messageutil.cpp" line="264" />
+            <location filename="../src/messageutil.cpp" line="306" />
             <source>removed group photo</source>
             <translation>удалил(а) фото группы</translation>
         </message>
         <message>
-            <location filename="../src/messageutil.cpp" line="268" />
+            <location filename="../src/messageutil.cpp" line="310" />
             <source>added</source>
             <translation>добавил(а)</translation>
         </message>
         <message>
-            <location filename="../src/messageutil.cpp" line="292" />
+            <location filename="../src/messageutil.cpp" line="334" />
             <source>removed </source>
             <translation>удалил(а) </translation>
         </message>
         <message>
-            <location filename="../src/messageutil.cpp" line="308" />
+            <location filename="../src/messageutil.cpp" line="350" />
             <source>joined the group via invite link</source>
             <translation>присоединился(-ась) к группе по пригласительной ссылке</translation>
         </message>
         <message>
-            <location filename="../src/messageutil.cpp" line="311" />
+            <location filename="../src/messageutil.cpp" line="353" />
             <source>created the channel %1</source>
             <translation>создал(а) канал %1</translation>
         </message>
         <message>
-            <location filename="../src/messageutil.cpp" line="314" />
+            <location filename="../src/messageutil.cpp" line="356" />
             <source>migrated this chat to supergroup</source>
             <translation>перевёл этот чат в супергруппу</translation>
         </message>
         <message>
-            <location filename="../src/messageutil.cpp" line="317" />
+            <location filename="../src/messageutil.cpp" line="359" />
             <source>migrated this channel from group</source>
             <translation>перенёс этот канал из группы</translation>
         </message>
         <message>
-            <location filename="../src/messageutil.cpp" line="320" />
+            <location filename="../src/messageutil.cpp" line="362" />
             <source>pinned a message</source>
             <translation>закрепил(а) сообщение</translation>
         </message>
         <message>
-            <location filename="../src/messageutil.cpp" line="323" />
+            <location filename="../src/messageutil.cpp" line="365" />
             <source>cleared history</source>
             <translation>очистил(а) историю</translation>
         </message>
         <message>
-            <location filename="../src/messageutil.cpp" line="326" />
+            <location filename="../src/messageutil.cpp" line="368" />
             <source>scored %1 in the game</source>
             <translation>набрал(а) %1 очков в игре</translation>
         </message>
         <message>
-            <location filename="../src/messageutil.cpp" line="329" />
+            <location filename="../src/messageutil.cpp" line="371" />
             <source>sent money to you</source>
             <translation>отправил(а) вам деньги</translation>
         </message>
         <message>
-            <location filename="../src/messageutil.cpp" line="332" />
+            <location filename="../src/messageutil.cpp" line="374" />
             <source>sent money</source>
             <translation>отправил(а) деньги</translation>
         </message>
         <message>
-            <location filename="../src/messageutil.cpp" line="335" />
+            <location filename="../src/messageutil.cpp" line="377" />
             <source>made a call</source>
             <translation>совершил(а) звонок</translation>
         </message>
         <message>
-            <location filename="../src/messageutil.cpp" line="338" />
+            <location filename="../src/messageutil.cpp" line="380" />
             <source>took a screenshot</source>
             <translation>сделал(а) скриншот</translation>
         </message>
         <message>
-            <location filename="../src/messageutil.cpp" line="344" />
+            <location filename="../src/messageutil.cpp" line="386" />
             <source>gave bot permission to send messages</source>
             <translation>разрешил(а) боту отправлять сообщения</translation>
         </message>
         <message>
-            <location filename="../src/messageutil.cpp" line="347" />
+            <location filename="../src/messageutil.cpp" line="389" />
             <source>sent Telegram Passport secure values</source>
             <translation>отправил(а) защищённые данные Telegram Passport</translation>
         </message>
         <message>
-            <location filename="../src/messageutil.cpp" line="350" />
+            <location filename="../src/messageutil.cpp" line="392" />
             <source>requested Telegram Passport secure values</source>
             <translation>запросил(а) защищённые данные Telegram Passport</translation>
         </message>
         <message>
-            <location filename="../src/messageutil.cpp" line="353" />
+            <location filename="../src/messageutil.cpp" line="395" />
             <source>has registered in Telegram being your contact</source>
             <translation>зарегистрировался(-ась) в Telegram, став вашим контактом</translation>
         </message>
         <message>
-            <location filename="../src/messageutil.cpp" line="381" />
+            <location filename="../src/messageutil.cpp" line="423" />
             <source> is now within </source>
             <translation> теперь в пределах </translation>
         </message>
         <message>
-            <location filename="../src/messageutil.cpp" line="386" />
+            <location filename="../src/messageutil.cpp" line="428" />
             <source> km from </source>
             <translation> км от </translation>
         </message>
         <message>
-            <location filename="../src/messageutil.cpp" line="389" />
+            <location filename="../src/messageutil.cpp" line="431" />
             <source> m from </source>
             <translation> м от </translation>
         </message>
         <message>
-            <location filename="../src/messageutil.cpp" line="416" />
+            <location filename="../src/messageutil.cpp" line="458" />
             <source>made a group call</source>
             <translation>начал(а) групповой звонок</translation>
         </message>
         <message>
-            <location filename="../src/messageutil.cpp" line="420" />
+            <location filename="../src/messageutil.cpp" line="462" />
             <source>invited to group call</source>
             <translation>пригласил(а) в групповой звонок</translation>
         </message>
         <message>
-            <location filename="../src/messageutil.cpp" line="446" />
+            <location filename="../src/messageutil.cpp" line="488" />
             <source>set messages to auto-delete in </source>
             <translation>установил(а) автоудаление сообщений через </translation>
         </message>
         <message>
-            <location filename="../src/messageutil.cpp" line="449" />
+            <location filename="../src/messageutil.cpp" line="491" />
             <source> months</source>
             <translation> мес.</translation>
         </message>
         <message>
-            <location filename="../src/messageutil.cpp" line="452" />
+            <location filename="../src/messageutil.cpp" line="494" />
             <source> days</source>
             <translation> дн.</translation>
         </message>
         <message>
-            <location filename="../src/messageutil.cpp" line="455" />
+            <location filename="../src/messageutil.cpp" line="497" />
             <source> hours</source>
             <translation> ч.</translation>
         </message>
         <message>
-            <location filename="../src/messageutil.cpp" line="458" />
+            <location filename="../src/messageutil.cpp" line="500" />
             <source> minutes</source>
             <translation> мин.</translation>
         </message>
         <message>
-            <location filename="../src/messageutil.cpp" line="461" />
+            <location filename="../src/messageutil.cpp" line="503" />
             <source> seconds</source>
             <translation> сек.</translation>
         </message>
         <message>
-            <location filename="../src/messageutil.cpp" line="466" />
+            <location filename="../src/messageutil.cpp" line="508" />
             <source>disabled the auto-delete timer</source>
             <translation>отключил(а) таймер автоудаления</translation>
         </message>
         <message>
-            <location filename="../src/messageutil.cpp" line="471" />
+            <location filename="../src/messageutil.cpp" line="513" />
             <source>scheduled a group call for %1</source>
             <translation>запланировал(а) групповой звонок на %1</translation>
         </message>
         <message>
-            <location filename="../src/messageutil.cpp" line="474" />
+            <location filename="../src/messageutil.cpp" line="516" />
             <source>changed the chat theme</source>
             <translation>изменил(а) тему чата</translation>
         </message>
         <message>
-            <location filename="../src/messageutil.cpp" line="477" />
+            <location filename="../src/messageutil.cpp" line="519" />
             <source>was accepted to the chat</source>
             <translation>был(а) принят(а) в чат</translation>
         </message>
         <message>
-            <location filename="../src/messageutil.cpp" line="480" />
-            <location filename="../src/messageutil.cpp" line="483" />
+            <location filename="../src/messageutil.cpp" line="522" />
+            <location filename="../src/messageutil.cpp" line="525" />
             <source>transferred data from the "%1" button to the bot</source>
             <translation>передал(а) данные кнопки «%1» боту</translation>
         </message>
         <message>
-            <location filename="../src/messageutil.cpp" line="486" />
+            <location filename="../src/messageutil.cpp" line="528" />
             <source>sent you a Telegram Premium gift for %1 days</source>
             <translation>отправил(а) вам подарок Telegram Premium на %1 дн.</translation>
         </message>
         <message>
-            <location filename="../src/messageutil.cpp" line="489" />
+            <location filename="../src/messageutil.cpp" line="531" />
             <source>created the topic %1</source>
             <translation>создал(а) тему %1</translation>
         </message>
         <message>
-            <location filename="../src/messageutil.cpp" line="493" />
+            <location filename="../src/messageutil.cpp" line="535" />
             <source>changed topic title to %1</source>
             <translation>изменил(а) название темы на %1</translation>
         </message>
         <message>
-            <location filename="../src/messageutil.cpp" line="495" />
+            <location filename="../src/messageutil.cpp" line="537" />
             <source>changed topic icon</source>
             <translation>изменил(а) значок темы</translation>
         </message>
         <message>
-            <location filename="../src/messageutil.cpp" line="498" />
+            <location filename="../src/messageutil.cpp" line="540" />
             <source>closed topic</source>
             <translation>закрыл(а) тему</translation>
         </message>
         <message>
-            <location filename="../src/messageutil.cpp" line="500" />
+            <location filename="../src/messageutil.cpp" line="542" />
             <source>reopened topic</source>
             <translation>открыл(а) тему заново</translation>
         </message>
         <message>
-            <location filename="../src/messageutil.cpp" line="504" />
+            <location filename="../src/messageutil.cpp" line="546" />
             <source>hid topic</source>
             <translation>скрыл(а) тему</translation>
         </message>
         <message>
-            <location filename="../src/messageutil.cpp" line="506" />
+            <location filename="../src/messageutil.cpp" line="548" />
             <source>showed topic</source>
             <translation>показал(а) тему</translation>
         </message>
         <message>
-            <location filename="../src/messageutil.cpp" line="509" />
+            <location filename="../src/messageutil.cpp" line="551" />
             <source>edited the topic</source>
             <translation>изменил(а) тему</translation>
         </message>
         <message>
-            <location filename="../src/messageutil.cpp" line="513" />
+            <location filename="../src/messageutil.cpp" line="555" />
             <source>suggests photo for your profile</source>
             <translation>предлагает фото для вашего профиля</translation>
         </message>
         <message>
-            <location filename="../src/messageutil.cpp" line="524" />
+            <location filename="../src/messageutil.cpp" line="566" />
             <source>shared a peer to the bot</source>
             <translation>поделился(-ась) контактом с ботом</translation>
         </message>
         <message>
-            <location filename="../src/messageutil.cpp" line="527" />
+            <location filename="../src/messageutil.cpp" line="569" />
             <source>changed the same chat wallpaper</source>
             <translation>изменил(а) обои чата для всех</translation>
         </message>
         <message>
-            <location filename="../src/messageutil.cpp" line="527" />
+            <location filename="../src/messageutil.cpp" line="569" />
             <source>changed the chat wallpaper</source>
             <translation>изменил(а) обои чата</translation>
         </message>
         <message>
-            <location filename="../src/messageutil.cpp" line="530" />
+            <location filename="../src/messageutil.cpp" line="572" />
             <source>sent you a gift code</source>
             <translation>отправил(а) вам подарочный код</translation>
         </message>
         <message>
-            <location filename="../src/messageutil.cpp" line="533" />
+            <location filename="../src/messageutil.cpp" line="575" />
             <source>just started a giveaway of Telegram Premium subscriptions for its followers</source>
             <translation>только что запустил(а) розыгрыш подписок Telegram Premium среди подписчиков</translation>
         </message>
         <message>
-            <location filename="../src/messageutil.cpp" line="536" />
+            <location filename="../src/messageutil.cpp" line="578" />
             <source>unsupported service message</source>
             <translation>неподдерживаемое служебное сообщение</translation>
         </message>
@@ -419,67 +419,67 @@ Click to reveal.</source>
     <context>
         <name>MessagesModel</name>
         <message>
-            <location filename="../src/messagesmodel.cpp" line="517" />
+            <location filename="../src/messagesmodel.cpp" line="518" />
             <source>Unsupported media</source>
             <translation>Неподдерживаемый тип медиа</translation>
         </message>
         <message>
-            <location filename="../src/messagesmodel.cpp" line="518" />
+            <location filename="../src/messagesmodel.cpp" line="519" />
             <source>update your app</source>
             <translation>обновите приложение</translation>
         </message>
         <message>
-            <location filename="../src/messagesmodel.cpp" line="527" />
+            <location filename="../src/messagesmodel.cpp" line="528" />
             <source>Unknown file</source>
             <translation>Неизвестный файл</translation>
         </message>
         <message>
-            <location filename="../src/messagesmodel.cpp" line="563" />
+            <location filename="../src/messagesmodel.cpp" line="564" />
             <source>Webpage</source>
             <translation>Страница</translation>
         </message>
         <message>
-            <location filename="../src/messagesmodel.cpp" line="565" />
+            <location filename="../src/messagesmodel.cpp" line="566" />
             <source>unknown link</source>
             <translation>неизвестная ссылка</translation>
         </message>
         <message>
-            <location filename="../src/messagesmodel.cpp" line="570" />
+            <location filename="../src/messagesmodel.cpp" line="571" />
             <source>Venue</source>
             <translation>Место</translation>
         </message>
         <message>
-            <location filename="../src/messagesmodel.cpp" line="575" />
+            <location filename="../src/messagesmodel.cpp" line="576" />
             <source>Game</source>
             <translation>Игра</translation>
         </message>
         <message>
-            <location filename="../src/messagesmodel.cpp" line="587" />
+            <location filename="../src/messagesmodel.cpp" line="588" />
             <source>Live geolocation</source>
             <translation>Геолокация в реальном времени</translation>
         </message>
         <message>
-            <location filename="../src/messagesmodel.cpp" line="587" />
+            <location filename="../src/messagesmodel.cpp" line="588" />
             <source>Geolocation</source>
             <translation>Геолокация</translation>
         </message>
         <message>
-            <location filename="../src/messagesmodel.cpp" line="600" />
+            <location filename="../src/messagesmodel.cpp" line="601" />
             <source>Poll</source>
             <translation>Опрос</translation>
         </message>
         <message>
-            <location filename="../src/messagesmodel.cpp" line="601" />
+            <location filename="../src/messagesmodel.cpp" line="602" />
             <source>public</source>
             <translation>публичный</translation>
         </message>
         <message>
-            <location filename="../src/messagesmodel.cpp" line="601" />
+            <location filename="../src/messagesmodel.cpp" line="602" />
             <source>anonymous</source>
             <translation>анонимный</translation>
         </message>
         <message>
-            <location filename="../src/messagesmodel.cpp" line="605" />
+            <location filename="../src/messagesmodel.cpp" line="606" />
             <source>Dice</source>
             <translation>Кубик</translation>
         </message>
@@ -553,37 +553,37 @@ Click to reveal.</source>
     <context>
         <name>ProxyManager</name>
         <message>
-            <location filename="../src/proxymanager.cpp" line="182" />
+            <location filename="../src/proxymanager.cpp" line="214" />
             <source>Select a proxy type.</source>
             <translation>Выберите тип прокси.</translation>
         </message>
         <message>
-            <location filename="../src/proxymanager.cpp" line="194" />
+            <location filename="../src/proxymanager.cpp" line="226" />
             <source>Enter a valid proxy secret.</source>
             <translation>Введите корректный секрет прокси.</translation>
         </message>
         <message>
-            <location filename="../src/proxymanager.cpp" line="200" />
+            <location filename="../src/proxymanager.cpp" line="232" />
             <source>Enter a valid proxy server address.</source>
             <translation>Введите корректный адрес сервера прокси.</translation>
         </message>
         <message>
-            <location filename="../src/proxymanager.cpp" line="204" />
+            <location filename="../src/proxymanager.cpp" line="236" />
             <source>Enter a valid port (1-65535).</source>
             <translation>Введите корректный порт (1–65535).</translation>
         </message>
         <message>
-            <location filename="../src/proxymanager.cpp" line="209" />
+            <location filename="../src/proxymanager.cpp" line="241" />
             <source>SOCKS5 username and password must be shorter than 128 bytes.</source>
             <translation>Логин и пароль SOCKS5 должны быть короче 128 байт.</translation>
         </message>
         <message>
-            <location filename="../src/proxymanager.cpp" line="213" />
+            <location filename="../src/proxymanager.cpp" line="245" />
             <source>Proxy credentials are too long.</source>
             <translation>Данные для входа слишком длинные.</translation>
         </message>
         <message>
-            <location filename="../src/proxymanager.cpp" line="217" />
+            <location filename="../src/proxymanager.cpp" line="249" />
             <source>Invalid proxy configuration.</source>
             <translation>Некорректная конфигурация прокси.</translation>
         </message>
@@ -591,58 +591,108 @@ Click to reveal.</source>
     <context>
         <name>ProxyPage</name>
         <message>
-            <location filename="../qml/proxy/ProxyPage.qml" line="61" />
+            <location filename="../qml/proxy/ProxyPage.qml" line="27" />
+            <source>Ping</source>
+            <translation>Пинг</translation>
+        </message>
+        <message>
+            <location filename="../qml/proxy/ProxyPage.qml" line="31" />
+            <source>timeout</source>
+            <translation>таймаут</translation>
+        </message>
+        <message>
+            <location filename="../qml/proxy/ProxyPage.qml" line="32" />
+            <source>ms</source>
+            <translation>мс</translation>
+        </message>
+        <message>
+            <location filename="../qml/proxy/ProxyPage.qml" line="42" />
+            <source>Enter a valid interval in seconds.</source>
+            <translation>Введите корректный интервал в секундах.</translation>
+        </message>
+        <message>
+            <location filename="../qml/proxy/ProxyPage.qml" line="92" />
             <source>Add proxy from link</source>
             <translation>Добавить прокси по ссылке</translation>
         </message>
         <message>
-            <location filename="../qml/proxy/ProxyPage.qml" line="61" />
-            <location filename="../qml/proxy/ProxyPage.qml" line="182" />
+            <location filename="../qml/proxy/ProxyPage.qml" line="92" />
+            <location filename="../qml/proxy/ProxyPage.qml" line="231" />
             <source>Add proxy</source>
             <translation>Добавить прокси</translation>
         </message>
         <message>
-            <location filename="../qml/proxy/ProxyPage.qml" line="62" />
+            <location filename="../qml/proxy/ProxyPage.qml" line="93" />
             <source>Proxy</source>
             <translation>Прокси</translation>
         </message>
         <message>
-            <location filename="../qml/proxy/ProxyPage.qml" line="103" />
+            <location filename="../qml/proxy/ProxyPage.qml" line="134" />
             <source>Direct connection</source>
             <translation>Прямое соединение</translation>
         </message>
         <message>
-            <location filename="../qml/proxy/ProxyPage.qml" line="245" />
+            <location filename="../qml/proxy/ProxyPage.qml" line="239" />
+            <source>Ping all</source>
+            <translation>Пинговать все</translation>
+        </message>
+        <message>
+            <location filename="../qml/proxy/ProxyPage.qml" line="253" />
+            <source>Auto-switch proxy</source>
+            <translation>Автопереключение прокси</translation>
+        </message>
+        <message>
+            <location filename="../qml/proxy/ProxyPage.qml" line="261" />
+            <source>On</source>
+            <translation>Вкл</translation>
+        </message>
+        <message>
+            <location filename="../qml/proxy/ProxyPage.qml" line="261" />
+            <source>Off</source>
+            <translation>Выкл</translation>
+        </message>
+        <message>
+            <location filename="../qml/proxy/ProxyPage.qml" line="291" />
+            <source>Auto-switch interval (seconds)</source>
+            <translation>Интервал переключения (секунды)</translation>
+        </message>
+        <message>
+            <location filename="../qml/proxy/ProxyPage.qml" line="306" />
+            <source>Apply</source>
+            <translation>Применить</translation>
+        </message>
+        <message>
+            <location filename="../qml/proxy/ProxyPage.qml" line="371" />
             <source>Server</source>
             <translation>Сервер</translation>
         </message>
         <message>
-            <location filename="../qml/proxy/ProxyPage.qml" line="257" />
+            <location filename="../qml/proxy/ProxyPage.qml" line="383" />
             <source>Port</source>
             <translation>Порт</translation>
         </message>
         <message>
-            <location filename="../qml/proxy/ProxyPage.qml" line="270" />
+            <location filename="../qml/proxy/ProxyPage.qml" line="396" />
             <source>Secret</source>
             <translation>Секрет</translation>
         </message>
         <message>
-            <location filename="../qml/proxy/ProxyPage.qml" line="284" />
+            <location filename="../qml/proxy/ProxyPage.qml" line="410" />
             <source>Username (optional)</source>
             <translation>Логин (необязательно)</translation>
         </message>
         <message>
-            <location filename="../qml/proxy/ProxyPage.qml" line="298" />
+            <location filename="../qml/proxy/ProxyPage.qml" line="424" />
             <source>Password (optional)</source>
             <translation>Пароль (необязательно)</translation>
         </message>
         <message>
-            <location filename="../qml/proxy/ProxyPage.qml" line="314" />
+            <location filename="../qml/proxy/ProxyPage.qml" line="440" />
             <source>Save</source>
             <translation>Сохранить</translation>
         </message>
         <message>
-            <location filename="../qml/proxy/ProxyPage.qml" line="321" />
+            <location filename="../qml/proxy/ProxyPage.qml" line="447" />
             <source>Cancel</source>
             <translation>Отмена</translation>
         </message>
