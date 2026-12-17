@@ -45,8 +45,8 @@ PlatformUtils::PlatformUtils(QObject *parent)
     connect(&trayIcon, SIGNAL(activated(QSystemTrayIcon::ActivationReason)), this, SLOT(trayActivated(QSystemTrayIcon::ActivationReason)));
     connect(&trayMenu, SIGNAL(triggered(QAction*)), this, SLOT(menuTriggered(QAction*)));
 
-    trayMenu.addAction("Open Kutegram");
-    trayMenu.addAction("Exit");
+    trayMenu.addAction(tr("Open Kutegram"));
+    trayMenu.addAction(tr("Exit"));
 
     trayIcon.setContextMenu(&trayMenu);
     trayIcon.setIcon(QIcon(":/kutegramquick_small.png"));
@@ -109,7 +109,7 @@ void PlatformUtils::messageClicked()
 
 void PlatformUtils::menuTriggered(QAction *action)
 {
-    if (action->text() == "Exit") {
+    if (action->text() == tr("Exit")) {
         quit();
         return;
     }
@@ -191,7 +191,7 @@ void PlatformUtils::gotNewMessage(qint64 peerId, QString peerName, QString sende
 #endif
 
     if (unread.size() != 1) {
-        title = "New messages from " + QString::number(unread.size()) + " chats";
+        title = tr("New messages from %1 chats").arg(unread.size());
         foreach (qint32 pid, unread.keys()) {
             if (!message.isEmpty()) {
                 message += ", ";

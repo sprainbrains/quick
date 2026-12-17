@@ -27,6 +27,8 @@
 #include "platformutils.h"
 #include <QSystemSemaphore>
 #include <QSharedMemory>
+#include <QLocale>
+#include <QTranslator>
 
 #if QT_VERSION >= 0x050000
 #include <QQmlContext>
@@ -50,6 +52,11 @@ KG_MAIN_EXPORT int main(int argc, char *argv[])
 #endif
 
     KG_APPLICATION app(argc, argv);
+
+    QTranslator translator;
+    if (translator.load(QLocale::system(), "kutegram", "_", ":/translations")) {
+        app.installTranslator(&translator);
+    }
 
     QSystemSemaphore sema("Kutegram_semaphone", 1);
     bool isRunning;

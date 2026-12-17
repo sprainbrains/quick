@@ -19,7 +19,7 @@ Item {
     Text {
         id: buttonText
         anchors.centerIn: parent
-        text: "Next"
+        text: qsTr("Next")
         font.bold: true
         color: "#FFFFFF"
         font.pixelSize: 12 * kgScaling

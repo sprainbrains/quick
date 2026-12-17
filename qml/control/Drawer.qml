@@ -194,7 +194,7 @@ Item {
 
                         Text {
                             id: avatarUsername
-                            text: peerUsername.length != 0 ? "@" + peerUsername : "no username"
+                            text: peerUsername.length != 0 ? "@" + peerUsername : qsTr("no username")
                             color: "#FFFFFF"
                             font.pixelSize: 12 * kgScaling
 
@@ -223,10 +223,10 @@ Item {
 //                        }
 
                         model: ListModel {
-                            ListElement {
-                                icon: "../../img/exit-to-app.png"
-                                name: "Log out"
-                            }
+                            Component.onCompleted: append({
+                                icon: "../../img/exit-to-app.png",
+                                name: qsTr("Log out")
+                            })
 //                            ListElement {
 //                                icon: "../../img/close.png"
 //                                name: "Close"
@@ -260,7 +260,7 @@ Item {
                             anchors.bottomMargin: 8 * kgScaling
 
                             color: "#999999"
-                            text: "Version " + kutegramVersion + " for " + kutegramPlatform
+                            text: qsTr("Version %1 for %2").arg(kutegramVersion).arg(kutegramPlatform)
                             elide: Text.ElideRight
                             font.bold: true
                             font.pixelSize: 12 * kgScaling

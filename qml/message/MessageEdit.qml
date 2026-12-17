@@ -270,7 +270,7 @@ Rectangle {
             anchors.left: parent.left
             anchors.right: parent.right
             color: "#8D8D8D"
-            text: "Write a message..."
+            text: qsTr("Write a message...")
             font.pixelSize: 12 * kgScaling
             state: messageText.length == 0 ? "EMPTY" : "NOT_EMPTY"
 

@@ -11,7 +11,7 @@ Rectangle {
         Text {
             anchors.left: parent.left
             anchors.right: parent.right
-            text: "Confirmation Code"
+            text: qsTr("Confirmation Code")
             font.bold: true
             wrapMode: Text.Wrap
             font.pixelSize: 12 * kgScaling
@@ -20,7 +20,7 @@ Rectangle {
         Text {
             anchors.left: parent.left
             anchors.right: parent.right
-            text: "Please, enter your confirmation code."
+            text: qsTr("Please, enter your confirmation code.")
             wrapMode: Text.Wrap
             font.pixelSize: 12 * kgScaling
         }
@@ -37,7 +37,7 @@ Rectangle {
             enabled: !root.authProgress
             onClicked: {
                 if (codeEdit.text.length == 0) {
-                    snackBar.text = "You have entered an invalid code.";
+                    snackBar.text = qsTr("You have entered an invalid code.");
                     return;
                 }
 

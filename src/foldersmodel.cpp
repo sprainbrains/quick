@@ -175,7 +175,7 @@ QHash<QString, QString> getIconsMap()
 TgObject FoldersModel::createRow(TgObject filter)
 {
     if (GETID(filter) == TLType::DialogFilterDefault) {
-        filter["title"] = "All chats";
+        filter["title"] = tr("All chats");
         filter["icon"] = "../../img/filters/all.png";
 
         return filter;

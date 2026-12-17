@@ -13,7 +13,7 @@ Rectangle {
         Text {
             anchors.left: parent.left
             anchors.right: parent.right
-            text: "Your Phone Number"
+            text: qsTr("Your Phone Number")
             font.bold: true
             wrapMode: Text.Wrap
             font.pixelSize: 12 * kgScaling
@@ -22,7 +22,7 @@ Rectangle {
         Text {
             anchors.left: parent.left
             anchors.right: parent.right
-            text: "Please, enter your phone number."
+            text: qsTr("Please, enter your phone number.")
             wrapMode: Text.Wrap
             font.pixelSize: 12 * kgScaling
         }
@@ -39,7 +39,7 @@ Rectangle {
             enabled: !root.authProgress
             onClicked: {
                 if (phoneEdit.text.length == 0) {
-                    snackBar.text = "Invalid phone number. Please try again.";
+                    snackBar.text = qsTr("Invalid phone number. Please try again.");
                     return;
                 }
 

@@ -13,7 +13,7 @@ Rectangle {
         Text {
             anchors.left: parent.left
             anchors.right: parent.right
-            text: "Password Recovery"
+            text: qsTr("Password Recovery")
             font.bold: true
             wrapMode: Text.Wrap
             font.pixelSize: 12 * kgScaling
@@ -23,8 +23,8 @@ Rectangle {
             anchors.left: parent.left
             anchors.right: parent.right
             text: emailPattern.length > 0
-                  ? "We've sent a recovery code to " + emailPattern + ". Enter it below to reset your password."
-                  : "Enter the recovery code sent to your email to reset your password."
+                  ? qsTr("We've sent a recovery code to %1. Enter it below to reset your password.").arg(emailPattern)
+                  : qsTr("Enter the recovery code sent to your email to reset your password.")
             wrapMode: Text.Wrap
             font.pixelSize: 12 * kgScaling
         }
@@ -41,7 +41,7 @@ Rectangle {
             enabled: !root.authProgress
             onClicked: {
                 if (codeEdit.text.length == 0) {
-                    snackBar.text = "Please enter the recovery code.";
+                    snackBar.text = qsTr("Please enter the recovery code.");
                     return;
                 }
 
@@ -50,7 +50,7 @@ Rectangle {
                 setAuthProgress(true);
                 if (telegramClient.authCheckRecoveryPassword(codeEdit.text) == 0) {
                     setAuthProgress(false);
-                    snackBar.text = "Unable to check recovery code. Please try again.";
+                    snackBar.text = qsTr("Unable to check recovery code. Please try again.");
                 }
             }
         }

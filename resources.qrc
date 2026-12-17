@@ -38,6 +38,7 @@
         <file>kutegramquick_big.png</file>
         <file>img/close-circle-outline_inner.png</file>
         <file>qml/control/SnackBar.qml</file>
+        <file>translations/kutegram_ru.qm</file>
         <file>img/media/account.png</file>
         <file>img/media/dice-multiple.png</file>
         <file>img/media/download.png</file>

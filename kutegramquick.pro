@@ -129,6 +129,9 @@ OTHER_FILES += \
 RESOURCES += \
     resources.qrc
 
+TRANSLATIONS += \
+    translations/kutegram_ru.ts
+
 include(libkg/libkg.pri)
 
 include(qmlapplicationviewer/qmlapplicationviewer.pri)

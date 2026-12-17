@@ -311,7 +311,7 @@ void DialogsModel::handleDialogMessage(TgObject &row, TgObject message, TgObject
 
     if (message["out"].toBool()) {
         if (ID(message["action"].toMap()) != 0) {
-            messageSenderName = "You";
+            messageSenderName = tr("You");
         }
     } else if (TgClient::isUser(messageSender)) {
         messageSenderName = messageSender["first_name"].toString();
@@ -338,7 +338,7 @@ void DialogsModel::handleDialogMessage(TgObject &row, TgObject message, TgObject
         }
 
         //TODO attachment type
-        afterMessageText += "Attachment";
+        afterMessageText += tr("Attachment");
     }
     messageText += afterMessageText;
     row["messageText"] = messageText;
@@ -372,15 +372,14 @@ TgObject DialogsModel::createRow(TgObject dialog, TgObject peer, TgObject messag
     //TODO typing status
     if (TgClient::isUser(peer)) {
         row["title"] = QString(peer["first_name"].toString() + " " + peer["last_name"].toString());
-        row["tooltip"] = "user"; //TODO last seen and online
+        row["tooltip"] = tr("user"); //TODO last seen and online
     } else {
         row["title"] = peer["title"].toString();
 
-        QString tooltip = TgClient::isChannel(peer) ? "channel" : "chat";
+        QString tooltip = TgClient::isChannel(peer) ? tr("channel") : tr("chat");
         if (!peer["participants_count"].isNull()) {
-            tooltip = peer["participants_count"].toString();
-            //TODO localization support
-            tooltip += TgClient::isChannel(peer) ? " subscribers" : " members";
+            QString count = peer["participants_count"].toString();
+            tooltip = TgClient::isChannel(peer) ? tr("%1 subscribers").arg(count) : tr("%1 members").arg(count);
         }
 
         row["tooltip"] = tooltip;

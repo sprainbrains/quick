@@ -13,7 +13,7 @@ Rectangle {
         Text {
             anchors.left: parent.left
             anchors.right: parent.right
-            text: "Two-Step Verification"
+            text: qsTr("Two-Step Verification")
             font.bold: true
             wrapMode: Text.Wrap
             font.pixelSize: 12 * kgScaling
@@ -22,7 +22,7 @@ Rectangle {
         Text {
             anchors.left: parent.left
             anchors.right: parent.right
-            text: "Please enter your password."
+            text: qsTr("Please enter your password.")
             wrapMode: Text.Wrap
             font.pixelSize: 12 * kgScaling
         }
@@ -30,7 +30,7 @@ Rectangle {
         Text {
             anchors.left: parent.left
             anchors.right: parent.right
-            text: "Hint: " + hint
+            text: qsTr("Hint: %1").arg(hint)
             visible: hint.length > 0
             wrapMode: Text.Wrap
             color: "#8D8D8D"
@@ -50,7 +50,7 @@ Rectangle {
             enabled: !root.authProgress
             onClicked: {
                 if (passwordEdit.text.length == 0) {
-                    snackBar.text = "Please enter your password.";
+                    snackBar.text = qsTr("Please enter your password.");
                     return;
                 }
 
@@ -59,7 +59,7 @@ Rectangle {
                 setAuthProgress(true);
                 if (telegramClient.authCheckPassword(passwordEdit.text) == 0) {
                     setAuthProgress(false);
-                    snackBar.text = "Unable to process password. Please try again.";
+                    snackBar.text = qsTr("Unable to process password. Please try again.");
                 }
             }
         }
@@ -69,7 +69,7 @@ Rectangle {
             anchors.right: parent.right
             visible: hasRecovery
             enabled: !root.authProgress
-            text: "Forgot password?"
+            text: qsTr("Forgot password?")
             onClicked: {
                 snackBar.close();
 

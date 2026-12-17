@@ -148,7 +148,7 @@ Item {
                 telegramClient.authRecoverPassword(authScreen.recoveryPage.code);
             } else {
                 setAuthProgress(false);
-                snackBar.text = "You have entered an invalid recovery code.";
+                snackBar.text = qsTr("You have entered an invalid recovery code.");
             }
         }
 
@@ -157,7 +157,7 @@ Item {
 
             if (data["_"] == 0x44747e9a) {
                 //TODO sign up / registration support
-                snackBar.text = "Sign up isn't supported now. Please, use official app for signing up.";
+                snackBar.text = qsTr("Sign up isn't supported now. Please, use official app for signing up.");
             }
         }
 
@@ -173,37 +173,37 @@ Item {
 
             //TODO think how to improve it
             if (errorMessage == "PHONE_NUMBER_INVALID") {
-                snackBar.text = "Invalid phone number. Please try again.";
+                snackBar.text = qsTr("Invalid phone number. Please try again.");
             }
             else if (errorMessage == "PHONE_NUMBER_FLOOD") {
-                snackBar.text = "Phone is used too many times recently.";
+                snackBar.text = qsTr("Phone is used too many times recently.");
             }
             else if (errorMessage == "PHONE_CODE_INVALID") {
-                snackBar.text = "You have entered an invalid code.";
+                snackBar.text = qsTr("You have entered an invalid code.");
             }
             else if (errorMessage == "PASSWORD_HASH_INVALID") {
-                snackBar.text = "You have entered an invalid password.";
+                snackBar.text = qsTr("You have entered an invalid password.");
             }
             else if (errorMessage == "PASSWORD_RECOVERY_NA") {
-                snackBar.text = "No recovery email is configured for this account.";
+                snackBar.text = qsTr("No recovery email is configured for this account.");
             }
             else if (errorMessage == "PASSWORD_RECOVERY_EXPIRED") {
-                snackBar.text = "The recovery code has expired. Please request a new one.";
+                snackBar.text = qsTr("The recovery code has expired. Please request a new one.");
             }
             else if (errorMessage == "CODE_INVALID" || errorMessage == "CODE_EMPTY") {
-                snackBar.text = "You have entered an invalid recovery code.";
+                snackBar.text = qsTr("You have entered an invalid recovery code.");
             }
             else {
-                snackBar.text = "RPC error occured: " + errorMessage + " (" + errorCode + ")"
+                snackBar.text = qsTr("RPC error occured: %1 (%2)").arg(errorMessage).arg(errorCode);
             }
         }
 
         onSocketError: {
             if (state == "AUTH") {
                 setAuthProgress(false);
-                snackBar.text = "Socket error occured: " + errorMessage + " (" + errorCode + ")"
+                snackBar.text = qsTr("Socket error occured: %1 (%2)").arg(errorMessage).arg(errorCode);
             } else {
-                snackBar.text = "Reconnecting...";
+                snackBar.text = qsTr("Reconnecting...");
             }
         }
 

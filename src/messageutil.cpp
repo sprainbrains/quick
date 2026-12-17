@@ -3,6 +3,7 @@
 #include "tlschema.h"
 #include "tgclient.h"
 #include <QDateTime>
+#include <QCoreApplication>
 
 //TODO use SQLite
 TgList _globalUsers;
@@ -243,13 +244,13 @@ void handleMessageAction(TgObject &row, TgObject message, TgObject sender, TgLis
     case TLType::MessageActionEmpty:
         return;
     case TLType::MessageActionChatCreate:
-        row["messageText"] = QString("created the group " + action["title"].toString());
+        row["messageText"] = QCoreApplication::translate("MessageUtil", "created the group %1").arg(action["title"].toString());
         break;
     case TLType::MessageActionChatEditTitle:
-        row["messageText"] = QString("changed group name to " + action["title"].toString());
+        row["messageText"] = QCoreApplication::translate("MessageUtil", "changed group name to %1").arg(action["title"].toString());
         break;
     case TLType::MessageActionChatEditPhoto:
-        row["messageText"] = QString("updated group photo");
+        row["messageText"] = QCoreApplication::translate("MessageUtil", "updated group photo");
 
         //copypaste from parent method
         row["hasMedia"] = false;
@@ -260,11 +261,11 @@ void handleMessageAction(TgObject &row, TgObject message, TgObject sender, TgLis
         row["photoSpoiler"] = false;
         break;
     case TLType::MessageActionChatDeletePhoto:
-        row["messageText"] = QString("removed group photo");
+        row["messageText"] = QCoreApplication::translate("MessageUtil", "removed group photo");
         break;
     case TLType::MessageActionChatAddUser:
     {
-        QString message = "added";
+        QString message = QCoreApplication::translate("MessageUtil", "added");
         TgList usersIds = action["users"].toList();
 
         for (qint32 i = 0; i < usersIds.size(); ++i) {
@@ -288,7 +289,7 @@ void handleMessageAction(TgObject &row, TgObject message, TgObject sender, TgLis
     }
     case TLType::MessageActionChatDeleteUser:
     {
-        QString message = "removed ";
+        QString message = QCoreApplication::translate("MessageUtil", "removed ");
         TgLong userId = action["user_id"].toLongLong();
 
         for (qint32 j = 0; j < users.size(); ++j) {
@@ -304,52 +305,52 @@ void handleMessageAction(TgObject &row, TgObject message, TgObject sender, TgLis
         break;
     }
     case TLType::MessageActionChatJoinedByLink:
-        row["messageText"] = QString("joined the group via invite link"); //TODO inviter_id?
+        row["messageText"] = QCoreApplication::translate("MessageUtil", "joined the group via invite link"); //TODO inviter_id?
         break;
     case TLType::MessageActionChannelCreate:
-        row["messageText"] = QString("created the channel " + action["title"].toString());
+        row["messageText"] = QCoreApplication::translate("MessageUtil", "created the channel %1").arg(action["title"].toString());
         break;
     case TLType::MessageActionChatMigrateTo:
-        row["messageText"] = QString("migrated this chat to supergroup");
+        row["messageText"] = QCoreApplication::translate("MessageUtil", "migrated this chat to supergroup");
         break;
     case TLType::MessageActionChannelMigrateFrom:
-        row["messageText"] = QString("migrated this channel from group");
+        row["messageText"] = QCoreApplication::translate("MessageUtil", "migrated this channel from group");
         break;
     case TLType::MessageActionPinMessage:
-        row["messageText"] = QString("pinned a message"); //TODO how to find out what message?
+        row["messageText"] = QCoreApplication::translate("MessageUtil", "pinned a message"); //TODO how to find out what message?
         break;
     case TLType::MessageActionHistoryClear:
-        row["messageText"] = QString("cleared history");
+        row["messageText"] = QCoreApplication::translate("MessageUtil", "cleared history");
         break;
     case TLType::MessageActionGameScore:
-        row["messageText"] = QString("scored " + action["score"].toString() + " in the game"); //TODO find out what game? (game_id:long)
+        row["messageText"] = QCoreApplication::translate("MessageUtil", "scored %1 in the game").arg(action["score"].toString()); //TODO find out what game? (game_id:long)
         break;
     case TLType::MessageActionPaymentSentMe:
-        row["messageText"] = QString("sent money to you"); //TODO currencies
+        row["messageText"] = QCoreApplication::translate("MessageUtil", "sent money to you"); //TODO currencies
         break;
     case TLType::MessageActionPaymentSent:
-        row["messageText"] = QString("sent money"); //TODO currencies
+        row["messageText"] = QCoreApplication::translate("MessageUtil", "sent money"); //TODO currencies
         break;
     case TLType::MessageActionPhoneCall:
-        row["messageText"] = QString("made a call"); //TODO custom message bubble (like TDesktop)
+        row["messageText"] = QCoreApplication::translate("MessageUtil", "made a call"); //TODO custom message bubble (like TDesktop)
         break;
     case TLType::MessageActionScreenshotTaken:
-        row["messageText"] = QString("took a screenshot");
+        row["messageText"] = QCoreApplication::translate("MessageUtil", "took a screenshot");
         break;
     case TLType::MessageActionCustomAction:
         row["messageText"] = action["message"].toString(); //TODO what is this?
         break;
     case TLType::MessageActionBotAllowed:
-        row["messageText"] = QString("gave bot permission to send messages");
+        row["messageText"] = QCoreApplication::translate("MessageUtil", "gave bot permission to send messages");
         break;
     case TLType::MessageActionSecureValuesSentMe:
-        row["messageText"] = QString("sent Telegram Passport secure values");
+        row["messageText"] = QCoreApplication::translate("MessageUtil", "sent Telegram Passport secure values");
         break;
     case TLType::MessageActionSecureValuesSent:
-        row["messageText"] = QString("requested Telegram Passport secure values");
+        row["messageText"] = QCoreApplication::translate("MessageUtil", "requested Telegram Passport secure values");
         break;
     case TLType::MessageActionContactSignUp:
-        row["messageText"] = QString("has registered in Telegram being your contact");
+        row["messageText"] = QCoreApplication::translate("MessageUtil", "has registered in Telegram being your contact");
         break;
     case TLType::MessageActionGeoProximityReached:
     {
@@ -377,15 +378,15 @@ void handleMessageAction(TgObject &row, TgObject message, TgObject sender, TgLis
                 + " "
                 + sender["last_name"].toString();
 
-        message += " is now within ";
+        message += QCoreApplication::translate("MessageUtil", " is now within ");
         qint32 distance = action["distance"].toInt();
 
         if (distance > 1000) {
             message += QString::number(distance / 1000.0f);
-            message += " km from ";
+            message += QCoreApplication::translate("MessageUtil", " km from ");
         } else {
             message += QString::number(distance);
-            message += " m from ";
+            message += QCoreApplication::translate("MessageUtil", " m from ");
         }
 
         fromId = action["to_id"].toMap();
@@ -412,11 +413,11 @@ void handleMessageAction(TgObject &row, TgObject message, TgObject sender, TgLis
         break;
     }
     case MessageActionGroupCall:
-        row["messageText"] = "made a group call"; //TODO custom message bubble (like TDesktop)
+        row["messageText"] = QCoreApplication::translate("MessageUtil", "made a group call"); //TODO custom message bubble (like TDesktop)
         break;
     case MessageActionInviteToGroupCall:
     {
-        QString message = "invited to group call";
+        QString message = QCoreApplication::translate("MessageUtil", "invited to group call");
         TgList usersIds = action["users"].toList();
 
         for (qint32 i = 0; i < usersIds.size(); ++i) {
@@ -442,74 +443,74 @@ void handleMessageAction(TgObject &row, TgObject message, TgObject sender, TgLis
     {
         qint32 period = action["period"].toInt();
         if (period) {
-            QString message = "set messages to auto-delete in ";
+            QString message = QCoreApplication::translate("MessageUtil", "set messages to auto-delete in ");
             if (period >= 30 * 24 * 60 * 60) {
                 message += QString::number(period / 30 / 24 / 60 / 60);
-                message += " months";
+                message += QCoreApplication::translate("MessageUtil", " months");
             } else if (period >= 24 * 60 * 60) {
                 message += QString::number(period / 24 / 60 / 60);
-                message += " days";
+                message += QCoreApplication::translate("MessageUtil", " days");
             } else if (period >= 60 * 60) {
                 message += QString::number(period / 60 / 60);
-                message += " hours";
+                message += QCoreApplication::translate("MessageUtil", " hours");
             } else if (period >= 60) {
                 message += QString::number(period / 60);
-                message += " minutes";
+                message += QCoreApplication::translate("MessageUtil", " minutes");
             } else {
                 message += QString::number(period);
-                message += " seconds";
+                message += QCoreApplication::translate("MessageUtil", " seconds");
             }
 
             row["messageText"] = message;
         } else {
-            row["messageText"] = QString("disabled the auto-delete timer");
+            row["messageText"] = QCoreApplication::translate("MessageUtil", "disabled the auto-delete timer");
         }
         break;
     }
     case MessageActionGroupCallScheduled:
-        row["messageText"] = QString("scheduled a group call for " + QDateTime::fromTime_t(action["schedule_date"].toInt()).toString("MMMM d hh:mm"));
+        row["messageText"] = QCoreApplication::translate("MessageUtil", "scheduled a group call for %1").arg(QDateTime::fromTime_t(action["schedule_date"].toInt()).toString("MMMM d hh:mm"));
         break;
     case MessageActionSetChatTheme:
-        row["messageText"] = QString("changed the chat theme");
+        row["messageText"] = QCoreApplication::translate("MessageUtil", "changed the chat theme");
         break;
     case MessageActionChatJoinedByRequest:
-        row["messageText"] = QString("was accepted to the chat");
+        row["messageText"] = QCoreApplication::translate("MessageUtil", "was accepted to the chat");
         break;
     case MessageActionWebViewDataSentMe:
-        row["messageText"] = QString("transferred data from the \"" + action["text"].toString() + "\" button to the bot");
+        row["messageText"] = QCoreApplication::translate("MessageUtil", "transferred data from the \"%1\" button to the bot").arg(action["text"].toString());
         break;
     case MessageActionWebViewDataSent:
-        row["messageText"] = QString("transferred data from the \"" + action["text"].toString() + "\" button to the bot");
+        row["messageText"] = QCoreApplication::translate("MessageUtil", "transferred data from the \"%1\" button to the bot").arg(action["text"].toString());
         break;
     case MessageActionGiftPremium:
-        row["messageText"] = QString("sent you a Telegram Premium gift for " + action["days"].toString() + " days"); //TODO currencies
+        row["messageText"] = QCoreApplication::translate("MessageUtil", "sent you a Telegram Premium gift for %1 days").arg(action["days"].toString()); //TODO currencies
         break;
     case MessageActionTopicCreate:
-        row["messageText"] = QString("created the topic " + action["title"].toString());
+        row["messageText"] = QCoreApplication::translate("MessageUtil", "created the topic %1").arg(action["title"].toString());
         break;
     case MessageActionTopicEdit:
         if (!action["title"].toString().isEmpty()) {
-            row["messageText"] = QString("changed topic title to " + action["title"].toString());
+            row["messageText"] = QCoreApplication::translate("MessageUtil", "changed topic title to %1").arg(action["title"].toString());
         } else if (action["icon_emoji_id"].toLongLong()) {
-            row["messageText"] = QString("changed topic icon");
+            row["messageText"] = QCoreApplication::translate("MessageUtil", "changed topic icon");
         } else if (!action["closed"].isNull()) {
             if (action["closed"].toBool()) {
-                row["messageText"] = QString("closed topic");
+                row["messageText"] = QCoreApplication::translate("MessageUtil", "closed topic");
             } else {
-                row["messageText"] = QString("reopened topic");
+                row["messageText"] = QCoreApplication::translate("MessageUtil", "reopened topic");
             }
         } else if (!action["hidden"].isNull()) {
             if (action["hidden"].toBool()) {
-                row["messageText"] = QString("hid topic");
+                row["messageText"] = QCoreApplication::translate("MessageUtil", "hid topic");
             } else {
-                row["messageText"] = QString("showed topic");
+                row["messageText"] = QCoreApplication::translate("MessageUtil", "showed topic");
             }
         } else{
-            row["messageText"] = "edited the topic";
+            row["messageText"] = QCoreApplication::translate("MessageUtil", "edited the topic");
         }
         break;
     case MessageActionSuggestProfilePhoto:
-        row["messageText"] = QString("suggests photo for your profile");
+        row["messageText"] = QCoreApplication::translate("MessageUtil", "suggests photo for your profile");
 
         //copypaste from parent method
         row["hasMedia"] = false;
@@ -520,19 +521,19 @@ void handleMessageAction(TgObject &row, TgObject message, TgObject sender, TgLis
         row["photoSpoiler"] = false;
         break;
     case MessageActionRequestedPeer:
-        row["messageText"] = QString("shared a peer to the bot");
+        row["messageText"] = QCoreApplication::translate("MessageUtil", "shared a peer to the bot");
         break;
     case MessageActionSetChatWallPaper:
-        row["messageText"] = action["same"].toBool() ? QString("changed the same chat wallpaper") : QString("changed the chat wallpaper");
+        row["messageText"] = action["same"].toBool() ? QCoreApplication::translate("MessageUtil", "changed the same chat wallpaper") : QCoreApplication::translate("MessageUtil", "changed the chat wallpaper");
         break;
     case MessageActionGiftCode:
-        row["messageText"] = QString("sent you a gift code");
+        row["messageText"] = QCoreApplication::translate("MessageUtil", "sent you a gift code");
         break;
     case MessageActionGiveawayLaunch:
-        row["messageText"] = QString("just started a giveaway of Telegram Premium subscriptions for its followers");
+        row["messageText"] = QCoreApplication::translate("MessageUtil", "just started a giveaway of Telegram Premium subscriptions for its followers");
         break;
     default:
-        row["messageText"] = "unsupported service message";
+        row["messageText"] = QCoreApplication::translate("MessageUtil", "unsupported service message");
         break;
     }
 }

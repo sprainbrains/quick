@@ -281,7 +281,7 @@ Rectangle {
             id: settingsText
             anchors.centerIn: parent
             font.bold: true
-            text: "SETTINGS"
+            text: qsTr("SETTINGS")
             font.pixelSize: 12 * kgScaling
         }
     }

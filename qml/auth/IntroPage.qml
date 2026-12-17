@@ -36,7 +36,7 @@ Rectangle {
         Text {
             anchors.left: parent.left
             anchors.right: parent.right
-            text: "Just another unofficial Telegram client."
+            text: qsTr("Just another unofficial Telegram client.")
             wrapMode: Text.Wrap
             horizontalAlignment: Text.AlignHCenter
             font.pixelSize: 12 * kgScaling

@@ -31,7 +31,7 @@ Image {
             horizontalAlignment: Text.AlignHCenter
             font.pixelSize: 12 * kgScaling
             color: "white"
-            text: "Media is hidden.\nClick to reveal."
+            text: qsTr("Media is hidden.\nClick to reveal.")
         }
     }
 

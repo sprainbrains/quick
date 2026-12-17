@@ -513,8 +513,8 @@ TgObject MessagesModel::createRow(TgObject message, TgObject sender, TgList user
     }
     case MessageMediaUnsupported:
         row["mediaImage"] = "../../img/media/file.png";
-        row["mediaTitle"] = "Unsupported media";
-        row["mediaText"] = "update your app";
+        row["mediaTitle"] = tr("Unsupported media");
+        row["mediaText"] = tr("update your app");
         break;
     case MessageMediaDocument:
     {
@@ -523,7 +523,7 @@ TgObject MessagesModel::createRow(TgObject message, TgObject sender, TgList user
         row["mediaDownload"] = media;
 
         TgObject document = media["document"].toMap();
-        QString documentName = "Unknown file";
+        QString documentName = tr("Unknown file");
 
         TgList attributes = document["attributes"].toList();
         for (qint32 i = 0; i < attributes.size(); ++i) {
@@ -559,19 +559,19 @@ TgObject MessagesModel::createRow(TgObject message, TgObject sender, TgList user
     }
     case MessageMediaWebPage:
         row["mediaImage"] = "../../img/media/web.png";
-        row["mediaTitle"] = "Webpage";
+        row["mediaTitle"] = tr("Webpage");
         row["mediaText"] = media["webpage"].toMap()["title"].toString();
-        if (row["mediaText"].toString().isEmpty()) row["mediaText"] = "unknown link";
+        if (row["mediaText"].toString().isEmpty()) row["mediaText"] = tr("unknown link");
         row["mediaUrl"] = media["webpage"].toMap()["url"].toString();
         break;
     case MessageMediaVenue:
         row["mediaImage"] = "../../img/media/map-marker.png";
-        row["mediaTitle"] = "Venue";
+        row["mediaTitle"] = tr("Venue");
         row["mediaText"] = media["title"].toString();
         break;
     case MessageMediaGame:
         row["mediaImage"] = "../../img/media/gamepad-square.png";
-        row["mediaTitle"] = "Game";
+        row["mediaTitle"] = tr("Game");
         row["mediaText"] = media["game"].toMap()["title"].toString();
         break;
     case MessageMediaInvoice:
@@ -583,7 +583,7 @@ TgObject MessagesModel::createRow(TgObject message, TgObject sender, TgList user
     case MessageMediaGeoLive:
     {
         row["mediaImage"] = "../../img/media/map-marker.png";
-        row["mediaTitle"] = GETID(media) == MessageMediaGeoLive ? "Live geolocation" : "Geolocation";
+        row["mediaTitle"] = GETID(media) == MessageMediaGeoLive ? tr("Live geolocation") : tr("Geolocation");
 
         TgObject geo = media["geo"].toMap();
         QString geoText;
@@ -596,12 +596,12 @@ TgObject MessagesModel::createRow(TgObject message, TgObject sender, TgList user
     }
     case MessageMediaPoll:
         row["mediaImage"] = "../../img/media/poll.png";
-        row["mediaTitle"] = "Poll";
-        row["mediaText"] = media["poll"].toMap()["public_voters"].toBool() ? "public" : "anonymous";
+        row["mediaTitle"] = tr("Poll");
+        row["mediaText"] = media["poll"].toMap()["public_voters"].toBool() ? tr("public") : tr("anonymous");
         break;
     case MessageMediaDice:
         row["mediaImage"] = "../../img/media/dice-multiple.png";
-        row["mediaTitle"] = "Dice";
+        row["mediaTitle"] = tr("Dice");
         row["mediaText"] = media["value"].toString();
         break;
     }
