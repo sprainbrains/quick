@@ -107,7 +107,8 @@ SOURCES +=  \
     src/foldersmodel.cpp \
     src/currentuserinfo.cpp \
     src/messageutil.cpp \
-    src/platformutils.cpp
+    src/platformutils.cpp \
+    src/proxymanager.cpp
 
 HEADERS += \
     src/dialogsmodel.h \
@@ -116,7 +117,8 @@ HEADERS += \
     src/foldersmodel.h \
     src/currentuserinfo.h \
     src/messageutil.h \
-    src/platformutils.h
+    src/platformutils.h \
+    src/proxymanager.h
 
 OTHER_FILES += \
     qtc_packaging/debian_harmattan/rules \

@@ -9,6 +9,8 @@ Item {
     id: mainScreen
     state: "MENU"
 
+    signal proxyLinkRequested(string link)
+
     states: [
         State {
             name: "MENU"
@@ -91,6 +93,10 @@ Item {
 
         Component.onCompleted: {
             messagesModel.sentMessageUpdate.connect(dialogsModel.gotMessageUpdate);
+        }
+
+        onProxyLinkActivated: {
+            mainScreen.proxyLinkRequested(link);
         }
     }
 

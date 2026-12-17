@@ -92,6 +92,7 @@ signals:
     void uploadingProgress(qint32 progress);
     void scrollForNew();
     void sentMessageUpdate(TgObject update, TgLongVariant messageId);
+    void proxyLinkActivated(QString link);
 
 public slots:
     void authorized(TgLongVariant userId);
@@ -120,6 +121,7 @@ public slots:
     void fetchMoreUpwards();
 
     void linkActivated(QString link, qint32 index);
+    void openUrl(QString link);
     void downloadFile(qint32 index);
     void cancelDownload(qint32 index);
 };

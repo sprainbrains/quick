@@ -25,6 +25,7 @@
 #include "foldersmodel.h"
 #include "currentuserinfo.h"
 #include "platformutils.h"
+#include "proxymanager.h"
 #include <QSystemSemaphore>
 #include <QSharedMemory>
 #include <QLocale>
@@ -120,11 +121,13 @@ KG_MAIN_EXPORT int main(int argc, char *argv[])
     qmlRegisterUncreatableType<PlatformUtils>("Kutegram", 1, 0, "PlatformUtils", "PlatformUtils is uncreatable. Use platformUtils root property.");
 
     //TODO show status pane without button group on Symbian
+    ProxyManager proxyManager;
     QmlApplicationViewer viewer;
     viewer.setOrientation(QmlApplicationViewer::ScreenOrientationAuto);
     viewer.rootContext()->setContextProperty("kutegramVersion", KG_APPLICATION::applicationVersion());
     viewer.rootContext()->setContextProperty("kutegramPlatform", systemName());
     viewer.rootContext()->setContextProperty("platformUtils", new PlatformUtils(&viewer));
+    viewer.rootContext()->setContextProperty("proxyManager", &proxyManager);
     qreal kgScaling = QFontMetrics(app.font()).height() / 14.0f;
 #if defined(KUTEGRAM_MOBILE) && QT_VERSION >= 0x050000
     if (QScreen *screen = QGuiApplication::primaryScreen()) {

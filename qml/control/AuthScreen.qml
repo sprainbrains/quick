@@ -275,14 +275,22 @@ Rectangle {
         anchors.right: parent.right
         width: settingsText.width + 20 * kgScaling
         height: 40 * kgScaling
-        visible: false
+        visible: !root.authProgress
 
         Text {
             id: settingsText
             anchors.centerIn: parent
             font.bold: true
-            text: qsTr("SETTINGS")
+            text: qsTr("Proxy")
             font.pixelSize: 12 * kgScaling
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            onClicked: {
+                snackBar.close();
+                root.openProxySettings();
+            }
         }
     }
 

@@ -3,6 +3,8 @@ import "dialog"
 import "message"
 import "control"
 import "auth"
+import "proxy"
+import "settings"
 import Kutegram 1.0
 
 Item {
@@ -62,10 +64,27 @@ Item {
     }
 
     Component.onCompleted: {
+        proxyManager.setClient(telegramClient);
         if (telegramClient.hasSession()) {
             setAuthProgress(true);
             telegramClient.start();
         }
+    }
+
+    function openProxySettings() {
+        proxyPage.openList();
+    }
+
+    function openSettings() {
+        settingsPage.openPage();
+    }
+
+    function openProxyLink(link) {
+        var parsed = proxyManager.parseProxyLink(link);
+        if (parsed.valid)
+            proxyPage.openAdd(parsed);
+        else
+            snackBar.text = qsTr("Invalid proxy link.");
     }
 
     TgClient {
@@ -207,6 +226,11 @@ Item {
             }
         }
 
+        onProxyError: {
+            setAuthProgress(false);
+            snackBar.text = qsTr("Proxy connection failed: %1").arg(message);
+        }
+
         onTfaRequired: {
             setAuthProgress(true);
             telegramClient.accountGetPassword();
@@ -261,6 +285,20 @@ Item {
         anchors.top: parent.top
         anchors.bottom: parent.bottom
         width: parent.width
+
+        onProxyLinkRequested: root.openProxyLink(link)
+    }
+
+    SettingsPage {
+        id: settingsPage
+        anchors.fill: parent
+        z: 10
+    }
+
+    ProxyPage {
+        id: proxyPage
+        anchors.fill: parent
+        z: 20
     }
 
     Spinner {
@@ -275,11 +313,17 @@ Item {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
+        z: 30
     }
 
     Keys.onPressed: {
         if (event.key == Qt.Key_Context1 || event.key == Qt.Key_Escape) {
-            topBar.menuButtonClicked();
+            if (proxyPage.visible)
+                proxyPage.goBack();
+            else if (settingsPage.visible)
+                settingsPage.closePage();
+            else
+                topBar.menuButtonClicked();
         }
     }
 }

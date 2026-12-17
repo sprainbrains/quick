@@ -1,0 +1,271 @@
+#include "proxymanager.h"
+
+#include <QCoreApplication>
+#include <QDir>
+#include <QSettings>
+#include <QVariantMap>
+#if QT_VERSION >= 0x050000
+#include <QStandardPaths>
+#endif
+#include "tgclient.h"
+
+static QString proxySettingsFile()
+{
+#if QT_VERSION >= 0x050000
+    QDir dir(QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation));
+    dir.mkpath(".");
+    return dir.absoluteFilePath(QCoreApplication::applicationName() + "_proxy.ini");
+#else
+    return QSettings(QSettings::IniFormat, QSettings::UserScope, QCoreApplication::organizationName(),
+                     QCoreApplication::applicationName() + "_proxy").fileName();
+#endif
+}
+
+ProxyManager::ProxyManager(QObject *parent)
+    : QObject(parent)
+    , _proxies()
+    , _activeIndex(-1)
+    , _client(0)
+    , _lastError()
+{
+    load();
+}
+
+void ProxyManager::load()
+{
+    _proxies.clear();
+    QSettings settings(proxySettingsFile(), QSettings::IniFormat);
+    const int count = settings.beginReadArray("proxies");
+    for (int i = 0; i < count; ++i) {
+        settings.setArrayIndex(i);
+        TgProxyConfig proxy;
+        proxy.type = TgProxyConfig::typeFromString(settings.value("type").toString());
+        proxy.server = settings.value("server").toString();
+        proxy.port = settings.value("port").toInt();
+        proxy.username = settings.value("username").toString();
+        proxy.password = settings.value("password").toString();
+        if (proxy.type == TgProxyConfig::Mtproto) {
+            QString error;
+            if (!parseProxySecret(settings.value("secret").toString(), proxy.secret, &error))
+                continue;
+        }
+        if (proxy.isValid())
+            _proxies.append(proxy);
+    }
+    settings.endArray();
+
+    _activeIndex = settings.value("active", -1).toInt();
+    if (_activeIndex < -1 || _activeIndex >= _proxies.size())
+        _activeIndex = -1;
+}
+
+void ProxyManager::save()
+{
+    QSettings settings(proxySettingsFile(), QSettings::IniFormat);
+    settings.clear();
+    settings.beginWriteArray("proxies");
+    for (int i = 0; i < _proxies.size(); ++i) {
+        const TgProxyConfig &proxy = _proxies.at(i);
+        settings.setArrayIndex(i);
+        settings.setValue("type", proxy.typeString());
+        settings.setValue("server", proxy.server);
+        settings.setValue("port", proxy.port);
+        settings.setValue("username", proxy.username);
+        settings.setValue("password", proxy.password);
+        settings.setValue("secret", proxy.isMtproto() ? encodeProxySecret(proxy.secret) : QString());
+    }
+    settings.endArray();
+    settings.setValue("active", _activeIndex);
+    settings.sync();
+}
+
+QVariantMap ProxyManager::proxyToMap(const TgProxyConfig &proxy) const
+{
+    QVariantMap map;
+    map["type"] = proxy.typeString();
+    QString typeName;
+    if (proxy.isSocks5())
+        typeName = QStringLiteral("SOCKS5");
+    else if (proxy.isHttp())
+        typeName = QStringLiteral("HTTP");
+    else if (proxy.isMtproto())
+        typeName = QStringLiteral("MTProto");
+    map["typeName"] = typeName;
+    map["server"] = proxy.server;
+    map["port"] = proxy.port;
+    map["username"] = proxy.username;
+    map["password"] = proxy.password;
+    map["secret"] = proxy.isMtproto() ? encodeProxySecret(proxy.secret) : QString();
+    return map;
+}
+
+QVariantList ProxyManager::proxies() const
+{
+    QVariantList list;
+    for (int i = 0; i < _proxies.size(); ++i)
+        list.append(proxyToMap(_proxies.at(i)));
+    return list;
+}
+
+int ProxyManager::activeIndex() const
+{
+    return _activeIndex;
+}
+
+QString ProxyManager::activeSummary() const
+{
+    if (_activeIndex < 0 || _activeIndex >= _proxies.size())
+        return QString();
+    const TgProxyConfig &proxy = _proxies.at(_activeIndex);
+    QString typeName;
+    if (proxy.isSocks5())
+        typeName = QStringLiteral("SOCKS5");
+    else if (proxy.isHttp())
+        typeName = QStringLiteral("HTTP");
+    else if (proxy.isMtproto())
+        typeName = QStringLiteral("MTProto");
+    return QStringLiteral("%1 %2:%3").arg(typeName).arg(proxy.server).arg(proxy.port);
+}
+
+QString ProxyManager::lastError() const
+{
+    return _lastError;
+}
+
+void ProxyManager::setError(const QString &error)
+{
+    if (_lastError == error)
+        return;
+    _lastError = error;
+    emit lastErrorChanged();
+}
+
+void ProxyManager::setClient(QObject *client)
+{
+    _client = dynamic_cast<TgClient *>(client);
+    applyActive();
+}
+
+void ProxyManager::applyActive()
+{
+    if (!_client)
+        return;
+    if (_activeIndex >= 0 && _activeIndex < _proxies.size())
+        _client->setProxy(_proxies.at(_activeIndex));
+    else
+        _client->setProxy(TgProxyConfig());
+}
+
+QVariantMap ProxyManager::parseProxyLink(QString link)
+{
+    QVariantMap result;
+    TgProxyConfig config;
+    QString error;
+    if (!::parseProxyLink(link, config, &error)) {
+        result["valid"] = false;
+        result["error"] = error;
+        return result;
+    }
+    result = proxyToMap(config);
+    result["valid"] = true;
+    return result;
+}
+
+bool ProxyManager::addProxy(QString type, QString server, int port,
+                            QString username, QString password, QString secret)
+{
+    TgProxyConfig proxy;
+    proxy.type = TgProxyConfig::typeFromString(type);
+    if (proxy.type != TgProxyConfig::Socks5
+            && proxy.type != TgProxyConfig::Http
+            && proxy.type != TgProxyConfig::Mtproto) {
+        setError(tr("Select a proxy type."));
+        return false;
+    }
+
+    proxy.server = server.trimmed();
+    proxy.port = port;
+    proxy.username = username;
+    proxy.password = password;
+
+    if (proxy.type == TgProxyConfig::Mtproto) {
+        QString secretError;
+        if (!parseProxySecret(secret, proxy.secret, &secretError)) {
+            setError(tr("Enter a valid proxy secret."));
+            return false;
+        }
+    }
+
+    if (!isValidProxyServer(proxy.server)) {
+        setError(tr("Enter a valid proxy server address."));
+        return false;
+    }
+    if (proxy.port <= 0 || proxy.port > 65535) {
+        setError(tr("Enter a valid port (1-65535)."));
+        return false;
+    }
+    if (proxy.type == TgProxyConfig::Socks5
+            && (proxy.username.toUtf8().size() >= 128 || proxy.password.toUtf8().size() >= 128)) {
+        setError(tr("SOCKS5 username and password must be shorter than 128 bytes."));
+        return false;
+    }
+    if (proxy.username.size() > 255 || proxy.password.size() > 255) {
+        setError(tr("Proxy credentials are too long."));
+        return false;
+    }
+    if (!proxy.isValid()) {
+        setError(tr("Invalid proxy configuration."));
+        return false;
+    }
+
+    int index = -1;
+    for (int i = 0; i < _proxies.size(); ++i) {
+        if (_proxies.at(i) == proxy) {
+            index = i;
+            break;
+        }
+    }
+    if (index < 0) {
+        _proxies.append(proxy);
+        index = _proxies.size() - 1;
+    }
+
+    _activeIndex = index;
+    save();
+    setError(QString());
+    emit proxiesChanged();
+    emit activeProxyChanged();
+    applyActive();
+    return true;
+}
+
+void ProxyManager::setActiveProxy(int index)
+{
+    if (index < -1 || index >= _proxies.size())
+        index = -1;
+    if (_activeIndex == index) {
+        applyActive();
+        return;
+    }
+    _activeIndex = index;
+    save();
+    emit activeProxyChanged();
+    applyActive();
+}
+
+void ProxyManager::removeProxy(int index)
+{
+    if (index < 0 || index >= _proxies.size())
+        return;
+    _proxies.removeAt(index);
+    if (_activeIndex == index) {
+        _activeIndex = -1;
+    } else if (_activeIndex > index) {
+        --_activeIndex;
+    }
+    save();
+    setError(QString());
+    emit proxiesChanged();
+    emit activeProxyChanged();
+    applyActive();
+}

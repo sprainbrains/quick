@@ -4,8 +4,8 @@
         <name>AuthScreen</name>
         <message>
             <location filename="../qml/control/AuthScreen.qml" line="284" />
-            <source>SETTINGS</source>
-            <translation>НАСТРОЙКИ</translation>
+            <source>Proxy</source>
+            <translation>Прокси</translation>
         </message>
     </context>
     <context>
@@ -80,12 +80,17 @@
             <translation>нет имени пользователя</translation>
         </message>
         <message>
-            <location filename="../qml/control/Drawer.qml" line="228" />
+            <location filename="../qml/control/Drawer.qml" line="229" />
+            <source>Settings</source>
+            <translation>Настройки</translation>
+        </message>
+        <message>
+            <location filename="../qml/control/Drawer.qml" line="233" />
             <source>Log out</source>
             <translation>Выйти</translation>
         </message>
         <message>
-            <location filename="../qml/control/Drawer.qml" line="263" />
+            <location filename="../qml/control/Drawer.qml" line="269" />
             <source>Version %1 for %2</source>
             <translation>Версия %1 для %2</translation>
         </message>
@@ -414,67 +419,67 @@ Click to reveal.</source>
     <context>
         <name>MessagesModel</name>
         <message>
-            <location filename="../src/messagesmodel.cpp" line="516" />
+            <location filename="../src/messagesmodel.cpp" line="517" />
             <source>Unsupported media</source>
             <translation>Неподдерживаемый тип медиа</translation>
         </message>
         <message>
-            <location filename="../src/messagesmodel.cpp" line="517" />
+            <location filename="../src/messagesmodel.cpp" line="518" />
             <source>update your app</source>
             <translation>обновите приложение</translation>
         </message>
         <message>
-            <location filename="../src/messagesmodel.cpp" line="526" />
+            <location filename="../src/messagesmodel.cpp" line="527" />
             <source>Unknown file</source>
             <translation>Неизвестный файл</translation>
         </message>
         <message>
-            <location filename="../src/messagesmodel.cpp" line="562" />
+            <location filename="../src/messagesmodel.cpp" line="563" />
             <source>Webpage</source>
             <translation>Страница</translation>
         </message>
         <message>
-            <location filename="../src/messagesmodel.cpp" line="564" />
+            <location filename="../src/messagesmodel.cpp" line="565" />
             <source>unknown link</source>
             <translation>неизвестная ссылка</translation>
         </message>
         <message>
-            <location filename="../src/messagesmodel.cpp" line="569" />
+            <location filename="../src/messagesmodel.cpp" line="570" />
             <source>Venue</source>
             <translation>Место</translation>
         </message>
         <message>
-            <location filename="../src/messagesmodel.cpp" line="574" />
+            <location filename="../src/messagesmodel.cpp" line="575" />
             <source>Game</source>
             <translation>Игра</translation>
         </message>
         <message>
-            <location filename="../src/messagesmodel.cpp" line="586" />
+            <location filename="../src/messagesmodel.cpp" line="587" />
             <source>Live geolocation</source>
             <translation>Геолокация в реальном времени</translation>
         </message>
         <message>
-            <location filename="../src/messagesmodel.cpp" line="586" />
+            <location filename="../src/messagesmodel.cpp" line="587" />
             <source>Geolocation</source>
             <translation>Геолокация</translation>
         </message>
         <message>
-            <location filename="../src/messagesmodel.cpp" line="599" />
+            <location filename="../src/messagesmodel.cpp" line="600" />
             <source>Poll</source>
             <translation>Опрос</translation>
         </message>
         <message>
-            <location filename="../src/messagesmodel.cpp" line="600" />
+            <location filename="../src/messagesmodel.cpp" line="601" />
             <source>public</source>
             <translation>публичный</translation>
         </message>
         <message>
-            <location filename="../src/messagesmodel.cpp" line="600" />
+            <location filename="../src/messagesmodel.cpp" line="601" />
             <source>anonymous</source>
             <translation>анонимный</translation>
         </message>
         <message>
-            <location filename="../src/messagesmodel.cpp" line="604" />
+            <location filename="../src/messagesmodel.cpp" line="605" />
             <source>Dice</source>
             <translation>Кубик</translation>
         </message>
@@ -546,6 +551,103 @@ Click to reveal.</source>
         </message>
     </context>
     <context>
+        <name>ProxyManager</name>
+        <message>
+            <location filename="../src/proxymanager.cpp" line="182" />
+            <source>Select a proxy type.</source>
+            <translation>Выберите тип прокси.</translation>
+        </message>
+        <message>
+            <location filename="../src/proxymanager.cpp" line="194" />
+            <source>Enter a valid proxy secret.</source>
+            <translation>Введите корректный секрет прокси.</translation>
+        </message>
+        <message>
+            <location filename="../src/proxymanager.cpp" line="200" />
+            <source>Enter a valid proxy server address.</source>
+            <translation>Введите корректный адрес сервера прокси.</translation>
+        </message>
+        <message>
+            <location filename="../src/proxymanager.cpp" line="204" />
+            <source>Enter a valid port (1-65535).</source>
+            <translation>Введите корректный порт (1–65535).</translation>
+        </message>
+        <message>
+            <location filename="../src/proxymanager.cpp" line="209" />
+            <source>SOCKS5 username and password must be shorter than 128 bytes.</source>
+            <translation>Логин и пароль SOCKS5 должны быть короче 128 байт.</translation>
+        </message>
+        <message>
+            <location filename="../src/proxymanager.cpp" line="213" />
+            <source>Proxy credentials are too long.</source>
+            <translation>Данные для входа слишком длинные.</translation>
+        </message>
+        <message>
+            <location filename="../src/proxymanager.cpp" line="217" />
+            <source>Invalid proxy configuration.</source>
+            <translation>Некорректная конфигурация прокси.</translation>
+        </message>
+    </context>
+    <context>
+        <name>ProxyPage</name>
+        <message>
+            <location filename="../qml/proxy/ProxyPage.qml" line="61" />
+            <source>Add proxy from link</source>
+            <translation>Добавить прокси по ссылке</translation>
+        </message>
+        <message>
+            <location filename="../qml/proxy/ProxyPage.qml" line="61" />
+            <location filename="../qml/proxy/ProxyPage.qml" line="182" />
+            <source>Add proxy</source>
+            <translation>Добавить прокси</translation>
+        </message>
+        <message>
+            <location filename="../qml/proxy/ProxyPage.qml" line="62" />
+            <source>Proxy</source>
+            <translation>Прокси</translation>
+        </message>
+        <message>
+            <location filename="../qml/proxy/ProxyPage.qml" line="103" />
+            <source>Direct connection</source>
+            <translation>Прямое соединение</translation>
+        </message>
+        <message>
+            <location filename="../qml/proxy/ProxyPage.qml" line="245" />
+            <source>Server</source>
+            <translation>Сервер</translation>
+        </message>
+        <message>
+            <location filename="../qml/proxy/ProxyPage.qml" line="257" />
+            <source>Port</source>
+            <translation>Порт</translation>
+        </message>
+        <message>
+            <location filename="../qml/proxy/ProxyPage.qml" line="270" />
+            <source>Secret</source>
+            <translation>Секрет</translation>
+        </message>
+        <message>
+            <location filename="../qml/proxy/ProxyPage.qml" line="284" />
+            <source>Username (optional)</source>
+            <translation>Логин (необязательно)</translation>
+        </message>
+        <message>
+            <location filename="../qml/proxy/ProxyPage.qml" line="298" />
+            <source>Password (optional)</source>
+            <translation>Пароль (необязательно)</translation>
+        </message>
+        <message>
+            <location filename="../qml/proxy/ProxyPage.qml" line="314" />
+            <source>Save</source>
+            <translation>Сохранить</translation>
+        </message>
+        <message>
+            <location filename="../qml/proxy/ProxyPage.qml" line="321" />
+            <source>Cancel</source>
+            <translation>Отмена</translation>
+        </message>
+    </context>
+    <context>
         <name>RecoveryPage</name>
         <message>
             <location filename="../qml/auth/RecoveryPage.qml" line="16" />
@@ -574,62 +676,90 @@ Click to reveal.</source>
         </message>
     </context>
     <context>
+        <name>SettingsPage</name>
+        <message>
+            <location filename="../qml/settings/SettingsPage.qml" line="22" />
+            <source>Settings</source>
+            <translation>Настройки</translation>
+        </message>
+        <message>
+            <location filename="../qml/settings/SettingsPage.qml" line="57" />
+            <source>Proxy</source>
+            <translation>Прокси</translation>
+        </message>
+        <message>
+            <location filename="../qml/settings/SettingsPage.qml" line="65" />
+            <source>Direct connection</source>
+            <translation>Прямое соединение</translation>
+        </message>
+    </context>
+    <context>
         <name>main</name>
         <message>
-            <location filename="../qml/main.qml" line="151" />
-            <location filename="../qml/main.qml" line="194" />
+            <location filename="../qml/main.qml" line="87" />
+            <source>Invalid proxy link.</source>
+            <translation>Некорректная ссылка на прокси.</translation>
+        </message>
+        <message>
+            <location filename="../qml/main.qml" line="170" />
+            <location filename="../qml/main.qml" line="213" />
             <source>You have entered an invalid recovery code.</source>
             <translation>Вы ввели неверный код восстановления.</translation>
         </message>
         <message>
-            <location filename="../qml/main.qml" line="160" />
+            <location filename="../qml/main.qml" line="179" />
             <source>Sign up isn't supported now. Please, use official app for signing up.</source>
             <translation>Регистрация пока не поддерживается. Пожалуйста, используйте официальное приложение для регистрации.</translation>
         </message>
         <message>
-            <location filename="../qml/main.qml" line="176" />
+            <location filename="../qml/main.qml" line="195" />
             <source>Invalid phone number. Please try again.</source>
             <translation>Неверный номер телефона. Попробуйте ещё раз.</translation>
         </message>
         <message>
-            <location filename="../qml/main.qml" line="179" />
+            <location filename="../qml/main.qml" line="198" />
             <source>Phone is used too many times recently.</source>
             <translation>Номер телефона слишком часто использовался в последнее время.</translation>
         </message>
         <message>
-            <location filename="../qml/main.qml" line="182" />
+            <location filename="../qml/main.qml" line="201" />
             <source>You have entered an invalid code.</source>
             <translation>Вы ввели неверный код.</translation>
         </message>
         <message>
-            <location filename="../qml/main.qml" line="185" />
+            <location filename="../qml/main.qml" line="204" />
             <source>You have entered an invalid password.</source>
             <translation>Вы ввели неверный пароль.</translation>
         </message>
         <message>
-            <location filename="../qml/main.qml" line="188" />
+            <location filename="../qml/main.qml" line="207" />
             <source>No recovery email is configured for this account.</source>
             <translation>Для этого аккаунта не указана почта для восстановления.</translation>
         </message>
         <message>
-            <location filename="../qml/main.qml" line="191" />
+            <location filename="../qml/main.qml" line="210" />
             <source>The recovery code has expired. Please request a new one.</source>
             <translation>Срок действия кода восстановления истёк. Запросите новый код.</translation>
         </message>
         <message>
-            <location filename="../qml/main.qml" line="197" />
+            <location filename="../qml/main.qml" line="216" />
             <source>RPC error occured: %1 (%2)</source>
             <translation>Ошибка RPC: %1 (%2)</translation>
         </message>
         <message>
-            <location filename="../qml/main.qml" line="204" />
+            <location filename="../qml/main.qml" line="223" />
             <source>Socket error occured: %1 (%2)</source>
             <translation>Ошибка соединения: %1 (%2)</translation>
         </message>
         <message>
-            <location filename="../qml/main.qml" line="206" />
+            <location filename="../qml/main.qml" line="225" />
             <source>Reconnecting...</source>
             <translation>Переподключение...</translation>
+        </message>
+        <message>
+            <location filename="../qml/main.qml" line="231" />
+            <source>Proxy connection failed: %1</source>
+            <translation>Не удалось подключиться к прокси: %1</translation>
         </message>
     </context>
 </TS>

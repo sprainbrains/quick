@@ -12,6 +12,7 @@
 #endif
 #include "messageutil.h"
 #include "platformutils.h"
+#include "proxyconfig.h"
 
 #if QT_VERSION >= 0x050000
 #include <QStandardPaths>
@@ -616,12 +617,19 @@ void MessagesModel::linkActivated(QString link, qint32 listIndex)
 {
     QMutexLocker lock(&_mutex);
 
+    TgProxyConfig proxyConfig;
+    if (parseProxyLink(link, proxyConfig)) {
+        emit proxyLinkActivated(link);
+        return;
+    }
+
     QUrl url(link);
 
     TgObject listItem = _history[listIndex];
     QDomDocument dom;
 
     if (!dom.setContent(listItem["messageText"].toString(), false)) {
+        ::openUrl(url.scheme().isEmpty() ? QUrl("http://" + link) : url);
         return;
     }
 
@@ -659,10 +667,24 @@ void MessagesModel::linkActivated(QString link, qint32 listIndex)
     }
 
     if (url.scheme().isEmpty()) {
-        openUrl(QUrl("http://" + link));
+        ::openUrl(QUrl("http://" + link));
     } else {
-        openUrl(QUrl(link));
+        ::openUrl(QUrl(link));
     }
+}
+
+void MessagesModel::openUrl(QString link)
+{
+    TgProxyConfig proxy;
+    if (parseProxyLink(link, proxy)) {
+        emit proxyLinkActivated(link);
+        return;
+    }
+    QUrl url(link);
+    if (url.scheme().isEmpty())
+        ::openUrl(QUrl("http://" + link));
+    else
+        ::openUrl(url);
 }
 
 void MessagesModel::avatarDownloaded(TgLongVariant photoId, QString filePath)

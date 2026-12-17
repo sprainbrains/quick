@@ -223,10 +223,16 @@ Item {
 //                        }
 
                         model: ListModel {
-                            Component.onCompleted: append({
-                                icon: "../../img/exit-to-app.png",
-                                name: qsTr("Log out")
-                            })
+                            Component.onCompleted: {
+                                append({
+                                    icon: "../../img/menu.png",
+                                    name: qsTr("Settings")
+                                });
+                                append({
+                                    icon: "../../img/exit-to-app.png",
+                                    name: qsTr("Log out")
+                                });
+                            }
 //                            ListElement {
 //                                icon: "../../img/close.png"
 //                                name: "Close"

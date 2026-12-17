@@ -26,10 +26,10 @@ Item {
         onClicked: {
             switch (index) {
             case 0:
-                telegramClient.resetSession();
+                root.openSettings();
                 break;
             case 1:
-                platformUtils.quit();
+                telegramClient.resetSession();
                 break;
             }
 

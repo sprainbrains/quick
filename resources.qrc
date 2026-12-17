@@ -88,6 +88,9 @@
         <file>qml/control/MainScreen.qml</file>
         <file>qml/control/AuthScreen.qml</file>
         <file>qml/control/MessageIntroPage.qml</file>
+        <file>qml/control/PageHeader.qml</file>
+        <file>qml/proxy/ProxyPage.qml</file>
+        <file>qml/settings/SettingsPage.qml</file>
         <file>kutegramquick_small.png</file>
         <file>kutegramquick_pigler.png</file>
     </qresource>
