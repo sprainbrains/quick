@@ -5,6 +5,11 @@
 #include <QApplication>
 #define KG_APPLICATION QApplication
 #endif
+#ifdef KUTEGRAM_AURORA
+#define KG_MAIN_EXPORT Q_DECL_EXPORT
+#else
+#define KG_MAIN_EXPORT
+#endif
 #include "qmlapplicationviewer.h"
 
 #include <QFontDatabase>
@@ -34,7 +39,7 @@
 #include <QNetworkSession>
 #endif
 
-int main(int argc, char *argv[])
+KG_MAIN_EXPORT int main(int argc, char *argv[])
 {
     //TODO OpenGL acceleration
     //Causes some crashes on Windows, Symbian 9.2-9.3?, research it

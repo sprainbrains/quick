@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+X-Nemo-Application-Type=silica-qt5
+Icon=moe.crx.Kutegram
+Exec=/usr/bin/moe.crx.Kutegram
+Name=Kutegram
+Name[ru]=Кутеграм
+
+[X-Application]
+Permissions=Internet;Downloads;Documents;UserDirs
+OrganizationName=moe.crx
+ApplicationName=Kutegram
+ExecDBus=/usr/bin/moe.crx.Kutegram

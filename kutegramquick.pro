@@ -9,9 +9,16 @@ DEFINES += VERSION=\\\"$$VERSION\\\"
 #DEFINES += COMMIT_SHA=\"\\\"$$COMMIT_SHA\\\"\"
 
 kg_mobile = false
+kg_aurora = false
 exists($$[QT_INSTALL_QML]/Sailfish)|exists($$[QT_INSTALL_QML]/Aurora) {
     kg_mobile = true
     DEFINES += KUTEGRAM_MOBILE
+}
+exists($$[QT_INSTALL_QML]/Aurora) {
+    kg_aurora = true
+    TARGET = moe.crx.Kutegram
+    DEFINES += KUTEGRAM_AURORA
+    QMAKE_RPATHDIR += /usr/share/$${TARGET}/lib
 }
 
 greaterThan(QT_MAJOR_VERSION, 4) {
@@ -126,6 +133,26 @@ include(libkg/libkg.pri)
 
 include(qmlapplicationviewer/qmlapplicationviewer.pri)
 qtcAddDeployment()
+
+equals(kg_aurora, true) {
+    target.path = /usr/bin
+
+    desktop.files = $${TARGET}.desktop
+    desktop.path = /usr/share/applications
+
+    qmlfiles.files = qml
+    qmlfiles.path = /usr/share/$${TARGET}
+
+    AURORAAPP_ICONS = 86x86 108x108 128x128 172x172
+    for(size, AURORAAPP_ICONS) {
+        icon$${size}.files = icons/$${size}/$${TARGET}.png
+        icon$${size}.path = /usr/share/icons/hicolor/$${size}/apps
+        INSTALLS += icon$${size}
+    }
+
+    INSTALLS += desktop qmlfiles
+    DISTFILES += rpm/$${TARGET}.spec $${TARGET}.desktop
+}
 
 DISTFILES += \
     android/AndroidManifest.xml \
