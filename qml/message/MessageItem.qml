@@ -1,4 +1,4 @@
-import QtQuick 1.0
+import QtQuick 2.0
 
 Item {
     property alias currentState: messageRoot.state
@@ -191,9 +191,9 @@ Item {
         }
     }
 
-//    Rectangle {
-//        id: debugRectangle
-//        anchors.fill: parent
-//        color: Qt.hsla((messageId % 37) / 36, 0.5, 0.5, 0.8)
-//    }
+   // Rectangle {
+   //     id: debugRectangle
+   //     anchors.fill: parent
+   //     color: Qt.hsla((messageId % 37) / 36, 0.5, 0.5, 0.8)
+   // }
 }

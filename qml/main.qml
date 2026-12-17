@@ -1,4 +1,4 @@
-import QtQuick 1.0
+import QtQuick 2.0
 import "dialog"
 import "message"
 import "control"
@@ -130,7 +130,7 @@ Item {
         onAuthAuthorizationResponse: {
             setAuthProgress(false);
 
-            if (data["_"] == 0x44747e9a) {
+            if (data["_"] === 0x44747e9a) {
                 //TODO sign up / registration support
                 snackBar.text = "Sign up isn't supported now. Please, use official app for signing up.";
             }

@@ -1,4 +1,4 @@
-import QtQuick 1.0
+import QtQuick 2.0
 import "../dialog"
 import "../message"
 import "../control"
@@ -61,9 +61,9 @@ Item {
         client: telegramClient
         avatarDownloader: globalAvatarDownloader
         Component.onCompleted: {
-		    dialogPage.refresh.connect(refresh);
-			dialogsModel.sendNotification.connect(platformUtils.gotNewMessage);
-		}
+            dialogPage.refresh.connect(refresh);
+            dialogsModel.sendNotification.connect(platformUtils.gotNewMessage);
+        }
     }
 
     MessagesModel {
@@ -126,6 +126,7 @@ Item {
         anchors.left: messageIntroPage.left
         width: 1 * kgScaling
         color: "#EEEEEE"
+
     }
 
     TopBar {
