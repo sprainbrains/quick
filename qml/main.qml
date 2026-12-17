@@ -127,6 +127,13 @@ Item {
             authScreen.currentIndex = 2;
         }
 
+        onAccountPasswordResponse: {
+            setAuthProgress(false);
+
+            authScreen.passwordPage.hint = data["hint"].toString();
+            authScreen.currentIndex = 3;
+        }
+
         onAuthAuthorizationResponse: {
             setAuthProgress(false);
 
@@ -156,6 +163,9 @@ Item {
             else if (errorMessage == "PHONE_CODE_INVALID") {
                 snackBar.text = "You have entered an invalid code.";
             }
+            else if (errorMessage == "PASSWORD_HASH_INVALID") {
+                snackBar.text = "You have entered an invalid password.";
+            }
             else {
                 snackBar.text = "RPC error occured: " + errorMessage + " (" + errorCode + ")"
             }
@@ -171,10 +181,8 @@ Item {
         }
 
         onTfaRequired: {
-            setAuthProgress(false);
-
-            //TODO 2fa support
-            snackBar.text =  "2FA isn't supported now. You can disable 2FA, log in and enable it afterwards.";
+            setAuthProgress(true);
+            telegramClient.accountGetPassword();
         }
 
         onHelpCountriesListResponse: {

@@ -5,6 +5,7 @@ Item {
     height: 40 * kgScaling
 
     property alias text: innerInput.text
+    property alias echoMode: innerInput.echoMode
 
     state: innerInput.activeFocus ? "FOCUSED" : "NOT_FOCUSED"
 
