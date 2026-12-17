@@ -8,7 +8,7 @@ Rectangle {
     Column {
         anchors.centerIn: parent
         width: parent.width * 2 / 3
-        spacing: 5
+        spacing: 5 * kgScaling
 
         Text {
             anchors.left: parent.left

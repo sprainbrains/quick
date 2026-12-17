@@ -176,7 +176,7 @@ Item {
             MessageImage {
                 state: currentState
                 anchors.left: parent.left
-                width: Math.min(280, parent.width)
+                width: Math.min(280 * kgScaling, parent.width)
             }
         }
 

@@ -1,5 +1,6 @@
 #ifdef KUTEGRAM_MOBILE
 #include <QGuiApplication>
+#include <QScreen>
 #define KG_APPLICATION QGuiApplication
 #else
 #include <QApplication>
@@ -117,7 +118,18 @@ KG_MAIN_EXPORT int main(int argc, char *argv[])
     viewer.rootContext()->setContextProperty("kutegramVersion", KG_APPLICATION::applicationVersion());
     viewer.rootContext()->setContextProperty("kutegramPlatform", systemName());
     viewer.rootContext()->setContextProperty("platformUtils", new PlatformUtils(&viewer));
-    viewer.rootContext()->setContextProperty("kgScaling", QFontMetrics(app.font()).height() / 14.0f);
+    qreal kgScaling = QFontMetrics(app.font()).height() / 14.0f;
+#if defined(KUTEGRAM_MOBILE) && QT_VERSION >= 0x050000
+    if (QScreen *screen = QGuiApplication::primaryScreen()) {
+        const QSize screenSize = screen->size();
+        const int shortSide = qMin(screenSize.width(), screenSize.height());
+        if (shortSide > 0) {
+            // Original UI uses 12px base text; Aurora/Silica uses 24px at 540px reference width.
+            kgScaling = shortSide / 270.0f;
+        }
+    }
+#endif
+    viewer.rootContext()->setContextProperty("kgScaling", kgScaling);
     viewer.setMainQmlFile(QLatin1String("qrc:///qml/main.qml"));
 #if QT_VERSION >= 0x050000
     viewer.setTitle("Kutegram");

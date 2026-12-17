@@ -11,7 +11,7 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        radius: 5
+        radius: 5 * kgScaling
         color: globalAccent
     }
 
