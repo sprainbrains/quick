@@ -1,0 +1,58 @@
+import QtQuick 2.0
+import "../control"
+
+Rectangle {
+    property string emailPattern
+    property alias code: codeEdit.text
+
+    Column {
+        anchors.centerIn: parent
+        width: parent.width * 2 / 3
+        spacing: 5 * kgScaling
+
+        Text {
+            anchors.left: parent.left
+            anchors.right: parent.right
+            text: "Password Recovery"
+            font.bold: true
+            wrapMode: Text.Wrap
+            font.pixelSize: 12 * kgScaling
+        }
+
+        Text {
+            anchors.left: parent.left
+            anchors.right: parent.right
+            text: emailPattern.length > 0
+                  ? "We've sent a recovery code to " + emailPattern + ". Enter it below to reset your password."
+                  : "Enter the recovery code sent to your email to reset your password."
+            wrapMode: Text.Wrap
+            font.pixelSize: 12 * kgScaling
+        }
+
+        LineEdit {
+            id: codeEdit
+            anchors.left: parent.left
+            anchors.right: parent.right
+        }
+
+        Button {
+            anchors.left: parent.left
+            anchors.right: parent.right
+            enabled: !root.authProgress
+            onClicked: {
+                if (codeEdit.text.length == 0) {
+                    snackBar.text = "Please enter the recovery code.";
+                    return;
+                }
+
+                snackBar.close();
+
+                setAuthProgress(true);
+                if (telegramClient.authCheckRecoveryPassword(codeEdit.text) == 0) {
+                    setAuthProgress(false);
+                    snackBar.text = "Unable to check recovery code. Please try again.";
+                }
+            }
+        }
+    }
+}

@@ -5,6 +5,7 @@ Item {
     signal clicked()
 
     property bool enabled: true
+    property alias text: buttonText.text
 
     width: buttonText.width + 40 * kgScaling
     height: 40 * kgScaling

@@ -3,6 +3,7 @@ import "../control"
 
 Rectangle {
     property string hint
+    property bool hasRecovery: false
 
     Column {
         anchors.centerIn: parent
@@ -60,6 +61,20 @@ Rectangle {
                     setAuthProgress(false);
                     snackBar.text = "Unable to process password. Please try again.";
                 }
+            }
+        }
+
+        Button {
+            anchors.left: parent.left
+            anchors.right: parent.right
+            visible: hasRecovery
+            enabled: !root.authProgress
+            text: "Forgot password?"
+            onClicked: {
+                snackBar.close();
+
+                setAuthProgress(true);
+                telegramClient.authRequestPasswordRecovery();
             }
         }
     }

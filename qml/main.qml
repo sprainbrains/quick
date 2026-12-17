@@ -15,7 +15,7 @@ Item {
 
     property color globalAccent: platformUtils.isWindows() ? platformUtils.windowsRealColorizationColor() : "#54759E"
 
-    state: "AUTH"
+    state: telegramClient.hasSession() ? "MAIN" : "AUTH"
 
     states: [
         State {
@@ -131,7 +131,25 @@ Item {
             setAuthProgress(false);
 
             authScreen.passwordPage.hint = data["hint"].toString();
+            authScreen.passwordPage.hasRecovery = data["has_recovery"].toBool();
             authScreen.currentIndex = 3;
+        }
+
+        onAuthPasswordRecoveryResponse: {
+            setAuthProgress(false);
+
+            authScreen.recoveryPage.emailPattern = data["email_pattern"].toString();
+            authScreen.currentIndex = 4;
+        }
+
+        onRecoveryPasswordChecked: {
+            if (ok) {
+                setAuthProgress(true);
+                telegramClient.authRecoverPassword(authScreen.recoveryPage.code);
+            } else {
+                setAuthProgress(false);
+                snackBar.text = "You have entered an invalid recovery code.";
+            }
         }
 
         onAuthAuthorizationResponse: {
@@ -165,6 +183,15 @@ Item {
             }
             else if (errorMessage == "PASSWORD_HASH_INVALID") {
                 snackBar.text = "You have entered an invalid password.";
+            }
+            else if (errorMessage == "PASSWORD_RECOVERY_NA") {
+                snackBar.text = "No recovery email is configured for this account.";
+            }
+            else if (errorMessage == "PASSWORD_RECOVERY_EXPIRED") {
+                snackBar.text = "The recovery code has expired. Please request a new one.";
+            }
+            else if (errorMessage == "CODE_INVALID" || errorMessage == "CODE_EMPTY") {
+                snackBar.text = "You have entered an invalid recovery code.";
             }
             else {
                 snackBar.text = "RPC error occured: " + errorMessage + " (" + errorCode + ")"
@@ -234,6 +261,13 @@ Item {
         anchors.top: parent.top
         anchors.bottom: parent.bottom
         width: parent.width
+    }
+
+    Spinner {
+        id: startupSpinner
+        anchors.centerIn: parent
+        visible: root.authProgress && root.state === "MAIN"
+        white: false
     }
 
     SnackBar {

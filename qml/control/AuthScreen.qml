@@ -18,10 +18,13 @@ Rectangle {
             state = "CODE";
         if (currentIndex == 3)
             state = "PASSWORD";
+        if (currentIndex == 4)
+            state = "RECOVERY";
     }
 
     property alias phonePage: phonePage
     property alias passwordPage: passwordPage
+    property alias recoveryPage: recoveryPage
 
     states: [
         State {
@@ -43,6 +46,11 @@ Rectangle {
             }
             PropertyChanges {
                 target: passwordPage
+                anchors.leftMargin: width
+                opacity: 0
+            }
+            PropertyChanges {
+                target: recoveryPage
                 anchors.leftMargin: width
                 opacity: 0
             }
@@ -69,6 +77,11 @@ Rectangle {
                 anchors.leftMargin: width
                 opacity: 0
             }
+            PropertyChanges {
+                target: recoveryPage
+                anchors.leftMargin: width
+                opacity: 0
+            }
         },
         State {
             name: "CODE"
@@ -92,6 +105,11 @@ Rectangle {
                 anchors.leftMargin: width
                 opacity: 0
             }
+            PropertyChanges {
+                target: recoveryPage
+                anchors.leftMargin: width
+                opacity: 0
+            }
         },
         State {
             name: "PASSWORD"
@@ -112,6 +130,39 @@ Rectangle {
             }
             PropertyChanges {
                 target: passwordPage
+                anchors.leftMargin: 0
+                opacity: 1
+            }
+            PropertyChanges {
+                target: recoveryPage
+                anchors.leftMargin: width
+                opacity: 0
+            }
+        },
+        State {
+            name: "RECOVERY"
+            PropertyChanges {
+                target: introPage
+                anchors.leftMargin: -width
+                opacity: 0
+            }
+            PropertyChanges {
+                target: phonePage
+                anchors.leftMargin: -width
+                opacity: 0
+            }
+            PropertyChanges {
+                target: codePage
+                anchors.leftMargin: -width
+                opacity: 0
+            }
+            PropertyChanges {
+                target: passwordPage
+                anchors.leftMargin: -width
+                opacity: 0
+            }
+            PropertyChanges {
+                target: recoveryPage
                 anchors.leftMargin: 0
                 opacity: 1
             }
@@ -151,6 +202,13 @@ Rectangle {
 
     PasswordPage {
         id: passwordPage
+        anchors.left: parent.left
+        width: parent.width
+        height: parent.height
+    }
+
+    RecoveryPage {
+        id: recoveryPage
         anchors.left: parent.left
         width: parent.width
         height: parent.height
