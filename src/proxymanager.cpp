@@ -33,6 +33,8 @@ ProxyManager::ProxyManager(QObject *parent)
     , _autoSwitchTimer()
     , _autoSwitchEnabled(false)
     , _autoSwitchInterval(60)
+    , _editPing(-2)
+    , _editPingSocket(0)
 {
     _autoSwitchTimer.setSingleShot(false);
     connect(&_autoSwitchTimer, &QTimer::timeout, this, &ProxyManager::autoSwitchTimeout);
@@ -164,6 +166,11 @@ int ProxyManager::autoSwitchInterval() const
     return _autoSwitchInterval;
 }
 
+int ProxyManager::editPing() const
+{
+    return _editPing;
+}
+
 void ProxyManager::setError(const QString &error)
 {
     if (_lastError == error)
@@ -203,15 +210,16 @@ QVariantMap ProxyManager::parseProxyLink(QString link)
     return result;
 }
 
-bool ProxyManager::addProxy(QString type, QString server, int port,
-                            QString username, QString password, QString secret)
+bool ProxyManager::buildProxyFromInput(QString type, QString server, int port,
+                                       QString username, QString password, QString secret,
+                                       TgProxyConfig &proxy, QString &error) const
 {
-    TgProxyConfig proxy;
+    proxy = TgProxyConfig();
     proxy.type = TgProxyConfig::typeFromString(type);
     if (proxy.type != TgProxyConfig::Socks5
             && proxy.type != TgProxyConfig::Http
             && proxy.type != TgProxyConfig::Mtproto) {
-        setError(tr("Select a proxy type."));
+        error = tr("Select a proxy type.");
         return false;
     }
 
@@ -223,30 +231,42 @@ bool ProxyManager::addProxy(QString type, QString server, int port,
     if (proxy.type == TgProxyConfig::Mtproto) {
         QString secretError;
         if (!parseProxySecret(secret, proxy.secret, &secretError)) {
-            setError(tr("Enter a valid proxy secret."));
+            error = tr("Enter a valid proxy secret.");
             return false;
         }
     }
 
     if (!isValidProxyServer(proxy.server)) {
-        setError(tr("Enter a valid proxy server address."));
+        error = tr("Enter a valid proxy server address.");
         return false;
     }
     if (proxy.port <= 0 || proxy.port > 65535) {
-        setError(tr("Enter a valid port (1-65535)."));
+        error = tr("Enter a valid port (1-65535).");
         return false;
     }
     if (proxy.type == TgProxyConfig::Socks5
             && (proxy.username.toUtf8().size() >= 128 || proxy.password.toUtf8().size() >= 128)) {
-        setError(tr("SOCKS5 username and password must be shorter than 128 bytes."));
+        error = tr("SOCKS5 username and password must be shorter than 128 bytes.");
         return false;
     }
     if (proxy.username.size() > 255 || proxy.password.size() > 255) {
-        setError(tr("Proxy credentials are too long."));
+        error = tr("Proxy credentials are too long.");
         return false;
     }
     if (!proxy.isValid()) {
-        setError(tr("Invalid proxy configuration."));
+        error = tr("Invalid proxy configuration.");
+        return false;
+    }
+    return true;
+}
+
+bool ProxyManager::addProxy(QString type, QString server, int port,
+                            QString username, QString password, QString secret)
+{
+    TgProxyConfig proxy;
+    QString error;
+    if (!buildProxyFromInput(type, server, port, username, password, secret, proxy, error)) {
+        setError(error);
         return false;
     }
 
@@ -365,6 +385,83 @@ void ProxyManager::pingAll()
 {
     for (int i = 0; i < _proxies.size(); ++i)
         pingProxy(i);
+}
+
+void ProxyManager::resetEditPing()
+{
+    if (_editPingSocket) {
+        QTcpSocket *socket = _editPingSocket;
+        _editPingSocket = 0;
+        socket->setProperty("pingFinished", true);
+        socket->blockSignals(true);
+        socket->abort();
+        socket->deleteLater();
+    }
+    if (_editPing != -2) {
+        _editPing = -2;
+        emit editPingChanged();
+    }
+}
+
+void ProxyManager::finishEditPing(QTcpSocket *socket, int pingMs)
+{
+    if (!socket)
+        return;
+    if (socket->property("pingFinished").toBool())
+        return;
+    socket->setProperty("pingFinished", true);
+    socket->blockSignals(true);
+    socket->abort();
+    socket->deleteLater();
+
+    if (_editPingSocket == socket) {
+        _editPingSocket = 0;
+        _editPing = pingMs;
+        emit editPingChanged();
+    }
+}
+
+bool ProxyManager::pingEditProxy(QString type, QString server, int port,
+                                 QString username, QString password, QString secret)
+{
+    resetEditPing();
+
+    TgProxyConfig proxy;
+    QString error;
+    if (!buildProxyFromInput(type, server, port, username, password, secret, proxy, error)) {
+        setError(error);
+        _editPing = 0;
+        emit editPingChanged();
+        return false;
+    }
+
+    setError(QString());
+    _editPing = -1;
+    emit editPingChanged();
+
+    QTcpSocket *socket = new QTcpSocket(this);
+    _editPingSocket = socket;
+    QElapsedTimer timer;
+    timer.start();
+
+    QTimer *timeout = new QTimer(socket);
+    timeout->setSingleShot(true);
+    connect(timeout, &QTimer::timeout, this, [this, socket]() {
+        finishEditPing(socket, 0);
+    });
+    connect(socket, &QTcpSocket::connected, this, [this, socket, timer]() {
+        int ms = (int) timer.elapsed();
+        if (ms < 1)
+            ms = 1;
+        finishEditPing(socket, ms);
+    });
+    connect(socket, static_cast<void (QAbstractSocket::*)(QAbstractSocket::SocketError)>(&QAbstractSocket::error),
+            this, [this, socket](QAbstractSocket::SocketError) {
+        finishEditPing(socket, 0);
+    });
+    timeout->start(5000);
+    socket->connectToHost(proxy.server, proxy.port);
+    return true;
 }
 
 void ProxyManager::updateAutoSwitchTimer()

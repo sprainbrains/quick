@@ -32,6 +32,24 @@ Rectangle {
         return String(ping) + " " + qsTr("ms");
     }
 
+    function editPingLabel(ping) {
+        if (ping == -2)
+            return qsTr("Not checked");
+        if (ping == -1)
+            return qsTr("Checking...");
+        if (ping <= 0)
+            return qsTr("unavailable");
+        return String(ping) + " " + qsTr("ms");
+    }
+
+    function pingEditProxy() {
+        var port = parseInt(portEdit.text, 10);
+        if (isNaN(port))
+            port = 0;
+        if (!proxyManager.pingEditProxy(editType, serverEdit.text, port, userEdit.text, passEdit.text, secretEdit.text))
+            snackBar.text = proxyManager.lastError;
+    }
+
     function toggleAutoSwitch() {
         proxyManager.setAutoSwitchEnabled(!proxyManager.autoSwitchEnabled);
     }
@@ -49,6 +67,7 @@ Rectangle {
 
     function openAdd(data) {
         var d = data ? data : {};
+        proxyManager.resetEditPing();
         editType = d.type ? d.type : "socks5";
         serverEdit.text = d.server ? d.server : "";
         portEdit.text = d.port ? String(d.port) : "";
@@ -361,7 +380,10 @@ Rectangle {
 
                             MouseArea {
                                 anchors.fill: parent
-                                onClicked: proxyPage.editType = modelData.type
+                                onClicked: {
+                                    proxyPage.editType = modelData.type;
+                                    proxyManager.resetEditPing();
+                                }
                             }
                         }
                     }
@@ -377,6 +399,7 @@ Rectangle {
                     id: serverEdit
                     anchors.left: parent.left
                     anchors.right: parent.right
+                    onTextChanged: proxyManager.resetEditPing()
                 }
 
                 Text {
@@ -389,6 +412,7 @@ Rectangle {
                     id: portEdit
                     anchors.left: parent.left
                     anchors.right: parent.right
+                    onTextChanged: proxyManager.resetEditPing()
                 }
 
                 Text {
@@ -403,6 +427,7 @@ Rectangle {
                     visible: proxyPage.editType == "mtproto"
                     anchors.left: parent.left
                     anchors.right: parent.right
+                    onTextChanged: proxyManager.resetEditPing()
                 }
 
                 Text {
@@ -417,6 +442,7 @@ Rectangle {
                     visible: proxyPage.editType != "mtproto"
                     anchors.left: parent.left
                     anchors.right: parent.right
+                    onTextChanged: proxyManager.resetEditPing()
                 }
 
                 Text {
@@ -432,6 +458,25 @@ Rectangle {
                     anchors.left: parent.left
                     anchors.right: parent.right
                     echoMode: TextInput.Password
+                    onTextChanged: proxyManager.resetEditPing()
+                }
+
+                Row {
+                    width: parent.width
+                    spacing: 8 * kgScaling
+
+                    Button {
+                        text: qsTr("Ping")
+                        onClicked: proxyPage.pingEditProxy()
+                    }
+
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: proxyPage.editPingLabel(proxyManager.editPing)
+                        color: proxyManager.editPing > 0 ? "#4CAF50"
+                               : (proxyManager.editPing == 0 ? "#D32F2F" : "#8D8D8D")
+                        font.pixelSize: 11 * kgScaling
+                    }
                 }
 
                 Button {

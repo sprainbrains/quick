@@ -553,37 +553,37 @@ Click to reveal.</source>
     <context>
         <name>ProxyManager</name>
         <message>
-            <location filename="../src/proxymanager.cpp" line="214" />
+            <location filename="../src/proxymanager.cpp" line="222" />
             <source>Select a proxy type.</source>
             <translation>Выберите тип прокси.</translation>
         </message>
         <message>
-            <location filename="../src/proxymanager.cpp" line="226" />
+            <location filename="../src/proxymanager.cpp" line="234" />
             <source>Enter a valid proxy secret.</source>
             <translation>Введите корректный секрет прокси.</translation>
         </message>
         <message>
-            <location filename="../src/proxymanager.cpp" line="232" />
+            <location filename="../src/proxymanager.cpp" line="240" />
             <source>Enter a valid proxy server address.</source>
             <translation>Введите корректный адрес сервера прокси.</translation>
         </message>
         <message>
-            <location filename="../src/proxymanager.cpp" line="236" />
+            <location filename="../src/proxymanager.cpp" line="244" />
             <source>Enter a valid port (1-65535).</source>
             <translation>Введите корректный порт (1–65535).</translation>
         </message>
         <message>
-            <location filename="../src/proxymanager.cpp" line="241" />
+            <location filename="../src/proxymanager.cpp" line="249" />
             <source>SOCKS5 username and password must be shorter than 128 bytes.</source>
             <translation>Логин и пароль SOCKS5 должны быть короче 128 байт.</translation>
         </message>
         <message>
-            <location filename="../src/proxymanager.cpp" line="245" />
+            <location filename="../src/proxymanager.cpp" line="253" />
             <source>Proxy credentials are too long.</source>
             <translation>Данные для входа слишком длинные.</translation>
         </message>
         <message>
-            <location filename="../src/proxymanager.cpp" line="249" />
+            <location filename="../src/proxymanager.cpp" line="257" />
             <source>Invalid proxy configuration.</source>
             <translation>Некорректная конфигурация прокси.</translation>
         </message>
@@ -592,6 +592,7 @@ Click to reveal.</source>
         <name>ProxyPage</name>
         <message>
             <location filename="../qml/proxy/ProxyPage.qml" line="27" />
+            <location filename="../qml/proxy/ProxyPage.qml" line="469" />
             <source>Ping</source>
             <translation>Пинг</translation>
         </message>
@@ -602,97 +603,113 @@ Click to reveal.</source>
         </message>
         <message>
             <location filename="../qml/proxy/ProxyPage.qml" line="32" />
+            <location filename="../qml/proxy/ProxyPage.qml" line="42" />
             <source>ms</source>
             <translation>мс</translation>
         </message>
         <message>
-            <location filename="../qml/proxy/ProxyPage.qml" line="42" />
+            <location filename="../qml/proxy/ProxyPage.qml" line="37" />
+            <source>Not checked</source>
+            <translation>Не проверено</translation>
+        </message>
+        <message>
+            <location filename="../qml/proxy/ProxyPage.qml" line="39" />
+            <source>Checking...</source>
+            <translation>Проверка...</translation>
+        </message>
+        <message>
+            <location filename="../qml/proxy/ProxyPage.qml" line="41" />
+            <source>unavailable</source>
+            <translation>недоступен</translation>
+        </message>
+        <message>
+            <location filename="../qml/proxy/ProxyPage.qml" line="60" />
             <source>Enter a valid interval in seconds.</source>
             <translation>Введите корректный интервал в секундах.</translation>
         </message>
         <message>
-            <location filename="../qml/proxy/ProxyPage.qml" line="92" />
+            <location filename="../qml/proxy/ProxyPage.qml" line="111" />
             <source>Add proxy from link</source>
             <translation>Добавить прокси по ссылке</translation>
         </message>
         <message>
-            <location filename="../qml/proxy/ProxyPage.qml" line="92" />
-            <location filename="../qml/proxy/ProxyPage.qml" line="231" />
+            <location filename="../qml/proxy/ProxyPage.qml" line="111" />
+            <location filename="../qml/proxy/ProxyPage.qml" line="250" />
             <source>Add proxy</source>
             <translation>Добавить прокси</translation>
         </message>
         <message>
-            <location filename="../qml/proxy/ProxyPage.qml" line="93" />
+            <location filename="../qml/proxy/ProxyPage.qml" line="112" />
             <source>Proxy</source>
             <translation>Прокси</translation>
         </message>
         <message>
-            <location filename="../qml/proxy/ProxyPage.qml" line="134" />
+            <location filename="../qml/proxy/ProxyPage.qml" line="153" />
             <source>Direct connection</source>
             <translation>Прямое соединение</translation>
         </message>
         <message>
-            <location filename="../qml/proxy/ProxyPage.qml" line="239" />
+            <location filename="../qml/proxy/ProxyPage.qml" line="258" />
             <source>Ping all</source>
             <translation>Пинговать все</translation>
         </message>
         <message>
-            <location filename="../qml/proxy/ProxyPage.qml" line="253" />
+            <location filename="../qml/proxy/ProxyPage.qml" line="272" />
             <source>Auto-switch proxy</source>
             <translation>Автопереключение прокси</translation>
         </message>
         <message>
-            <location filename="../qml/proxy/ProxyPage.qml" line="261" />
+            <location filename="../qml/proxy/ProxyPage.qml" line="280" />
             <source>On</source>
             <translation>Вкл</translation>
         </message>
         <message>
-            <location filename="../qml/proxy/ProxyPage.qml" line="261" />
+            <location filename="../qml/proxy/ProxyPage.qml" line="280" />
             <source>Off</source>
             <translation>Выкл</translation>
         </message>
         <message>
-            <location filename="../qml/proxy/ProxyPage.qml" line="291" />
+            <location filename="../qml/proxy/ProxyPage.qml" line="310" />
             <source>Auto-switch interval (seconds)</source>
             <translation>Интервал переключения (секунды)</translation>
         </message>
         <message>
-            <location filename="../qml/proxy/ProxyPage.qml" line="306" />
+            <location filename="../qml/proxy/ProxyPage.qml" line="325" />
             <source>Apply</source>
             <translation>Применить</translation>
         </message>
         <message>
-            <location filename="../qml/proxy/ProxyPage.qml" line="371" />
+            <location filename="../qml/proxy/ProxyPage.qml" line="393" />
             <source>Server</source>
             <translation>Сервер</translation>
         </message>
         <message>
-            <location filename="../qml/proxy/ProxyPage.qml" line="383" />
+            <location filename="../qml/proxy/ProxyPage.qml" line="406" />
             <source>Port</source>
             <translation>Порт</translation>
         </message>
         <message>
-            <location filename="../qml/proxy/ProxyPage.qml" line="396" />
+            <location filename="../qml/proxy/ProxyPage.qml" line="420" />
             <source>Secret</source>
             <translation>Секрет</translation>
         </message>
         <message>
-            <location filename="../qml/proxy/ProxyPage.qml" line="410" />
+            <location filename="../qml/proxy/ProxyPage.qml" line="435" />
             <source>Username (optional)</source>
             <translation>Логин (необязательно)</translation>
         </message>
         <message>
-            <location filename="../qml/proxy/ProxyPage.qml" line="424" />
+            <location filename="../qml/proxy/ProxyPage.qml" line="450" />
             <source>Password (optional)</source>
             <translation>Пароль (необязательно)</translation>
         </message>
         <message>
-            <location filename="../qml/proxy/ProxyPage.qml" line="440" />
+            <location filename="../qml/proxy/ProxyPage.qml" line="485" />
             <source>Save</source>
             <translation>Сохранить</translation>
         </message>
         <message>
-            <location filename="../qml/proxy/ProxyPage.qml" line="447" />
+            <location filename="../qml/proxy/ProxyPage.qml" line="492" />
             <source>Cancel</source>
             <translation>Отмена</translation>
         </message>

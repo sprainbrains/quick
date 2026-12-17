@@ -1,6 +1,7 @@
 import QtQuick 2.0
 
 Item {
+    id: lineEditRoot
     width: 160 * kgScaling
     height: 40 * kgScaling
 
