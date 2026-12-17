@@ -1,4 +1,10 @@
+#ifdef KUTEGRAM_MOBILE
+#include <QGuiApplication>
+#define KG_APPLICATION QGuiApplication
+#else
 #include <QApplication>
+#define KG_APPLICATION QApplication
+#endif
 #include "qmlapplicationviewer.h"
 
 #include <QFontDatabase>
@@ -37,7 +43,7 @@ int main(int argc, char *argv[])
     //QApplication::setGraphicsSystem("opengl");
 #endif
 
-    QApplication app(argc, argv);
+    KG_APPLICATION app(argc, argv);
 
     QSystemSemaphore sema("Kutegram_semaphone", 1);
     bool isRunning;
@@ -72,13 +78,13 @@ int main(int argc, char *argv[])
 #endif
 
 #if QT_VERSION >= 0x050300
-    QApplication::setAttribute(Qt::AA_UseOpenGLES, true);
+    KG_APPLICATION::setAttribute(Qt::AA_UseOpenGLES, true);
 #endif
 
-    QApplication::setApplicationVersion(QString(VERSION).replace("\"", ""));
-    QApplication::setApplicationName("Kutegram");
-    QApplication::setOrganizationName("Kutegram");
-    QApplication::setOrganizationDomain("kg.crx.moe");
+    KG_APPLICATION::setApplicationVersion(QString(VERSION).replace("\"", ""));
+    KG_APPLICATION::setApplicationName("Kutegram");
+    KG_APPLICATION::setOrganizationName("Kutegram");
+    KG_APPLICATION::setOrganizationDomain("kg.crx.moe");
 
     QTextCodec *codec = QTextCodec::codecForName("UTF-8");
 #if QT_VERSION < 0x050000
@@ -98,11 +104,11 @@ int main(int argc, char *argv[])
     //TODO show status pane without button group on Symbian
     QmlApplicationViewer viewer;
     viewer.setOrientation(QmlApplicationViewer::ScreenOrientationAuto);
-    viewer.rootContext()->setContextProperty("kutegramVersion", QApplication::applicationVersion());
+    viewer.rootContext()->setContextProperty("kutegramVersion", KG_APPLICATION::applicationVersion());
     viewer.rootContext()->setContextProperty("kutegramPlatform", systemName());
     viewer.rootContext()->setContextProperty("platformUtils", new PlatformUtils(&viewer));
     viewer.rootContext()->setContextProperty("kgScaling", QFontMetrics(app.font()).height() / 14.0f);
-    viewer.setMainQmlFile(QLatin1String("qrc:///qml/Main.qml"));
+    viewer.setMainQmlFile(QLatin1String("qrc:///qml/main.qml"));
 #if QT_VERSION >= 0x050000
     viewer.setTitle("Kutegram");
 #else

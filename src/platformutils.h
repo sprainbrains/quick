@@ -3,13 +3,15 @@
 
 #include <QObject>
 #include <QColor>
-#if !defined(Q_OS_SYMBIAN) && !defined(Q_OS_WINPHONE)
+#if !defined(Q_OS_SYMBIAN) && !defined(Q_OS_WINPHONE) && !defined(KUTEGRAM_MOBILE)
 #include <QSystemTrayIcon>
 #include <QMenu>
+#include <QWidget>
+#define KG_DESKTOP_UI
 #endif
 #include <QUrl>
 #include <QHash>
-#include <QWidget>
+#include <QVariantMap>
 
 #ifdef SYMBIAN3_READY
 #include "QPiglerAPI.h"
@@ -19,8 +21,8 @@ class PlatformUtils : public QObject
 {
     Q_OBJECT
 private:
+#ifdef KG_DESKTOP_UI
     QWidget* window;
-#if !defined(Q_OS_SYMBIAN) && !defined(Q_OS_WINPHONE)
     QSystemTrayIcon trayIcon;
     QMenu trayMenu;
 #endif
@@ -39,7 +41,7 @@ public slots:
     void showAndRaise();
     void quit();
 
-#if !defined(Q_OS_SYMBIAN) && !defined(Q_OS_WINPHONE)
+#ifdef KG_DESKTOP_UI
     void trayActivated(QSystemTrayIcon::ActivationReason reason);
     void messageClicked();
     void menuTriggered(QAction* action);

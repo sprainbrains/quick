@@ -7,7 +7,9 @@
 #include <QUrl>
 #include <QDomDocument>
 #include "avatardownloader.h"
+#ifndef KUTEGRAM_MOBILE
 #include <QFileDialog>
+#endif
 #include "messageutil.h"
 #include "platformutils.h"
 
@@ -1047,6 +1049,10 @@ void MessagesModel::uploadFile()
 {
     cancelUpload();
 
+#ifdef KUTEGRAM_MOBILE
+    // TODO: use the Aurora OS file picker instead of QtWidgets' QFileDialog.
+    return;
+#else
     QFileDialog fileDialog;
     fileDialog.setAttribute(Qt::WA_DeleteOnClose, false);
     fileDialog.setAttribute(Qt::WA_QuitOnClose, false);
@@ -1079,6 +1085,7 @@ void MessagesModel::uploadFile()
     _uploadId = _client->uploadFile(selected);
 
     emit uploadingProgress(0);
+#endif
 }
 
 void MessagesModel::cancelUpload()

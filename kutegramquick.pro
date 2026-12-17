@@ -8,8 +8,15 @@ DEFINES += VERSION=\\\"$$VERSION\\\"
 #COMMIT_SHA = $$system(git log --pretty=format:%h -n 1);
 #DEFINES += COMMIT_SHA=\"\\\"$$COMMIT_SHA\\\"\"
 
+kg_mobile = false
+exists($$[QT_INSTALL_QML]/Sailfish)|exists($$[QT_INSTALL_QML]/Aurora) {
+    kg_mobile = true
+    DEFINES += KUTEGRAM_MOBILE
+}
+
 greaterThan(QT_MAJOR_VERSION, 4) {
-    QT += core widgets qml quick network xml
+    QT += core qml quick network xml
+    !equals(kg_mobile, true): QT += widgets
     win32:!winrt:QT += winextras
 }
 !greaterThan(QT_MAJOR_VERSION, 4) {

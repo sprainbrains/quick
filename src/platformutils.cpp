@@ -1,6 +1,6 @@
 #include "platformutils.h"
 
-#include <QApplication>
+#include <QCoreApplication>
 #include "debug.h"
 
 #if defined(Q_OS_WIN32) && QT_VERSION >= QT_VERSION_CHECK(5, 2, 0)
@@ -24,8 +24,8 @@
 
 PlatformUtils::PlatformUtils(QObject *parent)
     : QObject(parent)
+#ifdef KG_DESKTOP_UI
     , window(dynamic_cast<QWidget*>(parent))
-#if !defined(Q_OS_SYMBIAN) && !defined(Q_OS_WINPHONE)
     , trayIcon(this)
     , trayMenu()
 #endif
@@ -35,12 +35,12 @@ PlatformUtils::PlatformUtils(QObject *parent)
     , piglerId(-1)
 #endif
 {
+#ifdef KG_DESKTOP_UI
     if (window) {
         window->setAttribute(Qt::WA_DeleteOnClose, false);
         window->setAttribute(Qt::WA_QuitOnClose, false);
     }
 
-#if !defined(Q_OS_SYMBIAN) && !defined(Q_OS_WINPHONE)
     connect(&trayIcon, SIGNAL(messageClicked()), this, SLOT(messageClicked()));
     connect(&trayIcon, SIGNAL(activated(QSystemTrayIcon::ActivationReason)), this, SLOT(trayActivated(QSystemTrayIcon::ActivationReason)));
     connect(&trayMenu, SIGNAL(triggered(QAction*)), this, SLOT(menuTriggered(QAction*)));
@@ -80,19 +80,21 @@ void PlatformUtils::showAndRaise()
     //TODO remove notifications
     unread.clear();
 
+#ifdef KG_DESKTOP_UI
     if (window) {
         window->show();
         window->activateWindow();
         window->raise();
     }
+#endif
 }
 
 void PlatformUtils::quit()
 {
-    QApplication::exit();
+    QCoreApplication::exit();
 }
 
-#if !defined(Q_OS_SYMBIAN) && !defined(Q_OS_WINPHONE)
+#ifdef KG_DESKTOP_UI
 void PlatformUtils::trayActivated(QSystemTrayIcon::ActivationReason reason)
 {
     if (reason != QSystemTrayIcon::Context) {
@@ -157,10 +159,14 @@ bool PlatformUtils::isWindows()
 
 void PlatformUtils::gotNewMessage(qint64 peerId, QString peerName, QString senderName, QString text, bool silent)
 {
+#ifdef KG_DESKTOP_UI
     if (window && window->hasFocus()) {
         unread.clear();
         return;
     }
+#else
+    Q_UNUSED(silent)
+#endif
 
     QVariantMap info;
     info["id"] = peerId;
@@ -177,7 +183,7 @@ void PlatformUtils::gotNewMessage(qint64 peerId, QString peerName, QString sende
     message = senderName;
     message += text;
 
-#if !defined(Q_OS_SYMBIAN) && !defined(Q_OS_WINPHONE)
+#ifdef KG_DESKTOP_UI
     if (!silent) {
         kgDebug() << "Sending Windows notification";
         trayIcon.showMessage(title, message);
