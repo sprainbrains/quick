@@ -4,6 +4,8 @@
 #include <QPainter>
 #include <QBrush>
 #include <QCoreApplication>
+#include <QDir>
+#include <QSettings>
 
 AvatarDownloader::AvatarDownloader(QObject *parent)
      : QObject(parent)
@@ -23,7 +25,9 @@ void AvatarDownloader::saveDatabase()
         return;
     }
 
-    QSettings settings(QSettings::IniFormat, QSettings::UserScope, QCoreApplication::organizationName(), QCoreApplication::applicationName() + "_cache");
+    QDir dir = _client->sessionDirectory();
+    dir.mkpath(".");
+    QSettings settings(dir.absoluteFilePath(QCoreApplication::applicationName() + "_cache.ini"), QSettings::IniFormat);
     settings.setValue("DownloadedAvatars", _downloadedAvatars);
     settings.setValue("DownloadedPhotos", _downloadedPhotos);
 }
@@ -34,7 +38,9 @@ void AvatarDownloader::readDatabase()
         return;
     }
 
-    QSettings settings(QSettings::IniFormat, QSettings::UserScope, QCoreApplication::organizationName(), QCoreApplication::applicationName() + "_cache");
+    QDir dir = _client->sessionDirectory();
+    dir.mkpath(".");
+    QSettings settings(dir.absoluteFilePath(QCoreApplication::applicationName() + "_cache.ini"), QSettings::IniFormat);
     _downloadedAvatars = settings.value("DownloadedAvatars").toList();
     _downloadedPhotos = settings.value("DownloadedPhotos").toList();
 }

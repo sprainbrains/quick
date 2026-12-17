@@ -711,8 +711,6 @@ void MessagesModel::downloadFile(qint32 index)
 
     cancelDownload(index);
 
-    QDir::home().mkdir("Kutegram");
-
     QString fileName = _history[index]["mediaFileName"].toString();
     if (fileName.isEmpty()) fileName = QString::number(QDateTime::currentDateTime().toMSecsSinceEpoch());
 

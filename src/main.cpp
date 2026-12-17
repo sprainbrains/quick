@@ -88,8 +88,13 @@ KG_MAIN_EXPORT int main(int argc, char *argv[])
 
     KG_APPLICATION::setApplicationVersion(QString(VERSION).replace("\"", ""));
     KG_APPLICATION::setApplicationName("Kutegram");
+#ifdef KUTEGRAM_AURORA
+    KG_APPLICATION::setOrganizationName("moe.crx");
+    KG_APPLICATION::setOrganizationDomain("moe.crx");
+#else
     KG_APPLICATION::setOrganizationName("Kutegram");
     KG_APPLICATION::setOrganizationDomain("kg.crx.moe");
+#endif
 
     QTextCodec *codec = QTextCodec::codecForName("UTF-8");
 #if QT_VERSION < 0x050000
