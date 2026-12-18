@@ -101,8 +101,13 @@ qint64 AvatarDownloader::downloadPhoto(TgObject photo)
     QString avatarFilePath = _client->sessionDirectory().absoluteFilePath(relativePath);
 
     if (!_downloadedPhotos.contains(photoId)) {
+        if (_requestsPhotos.values().contains(photoId)) {
+            return photoId;
+        }
         qint64 loadingId = _client->downloadFile(avatarFilePath, photo).toLongLong();
-        _requestsPhotos[loadingId] = photoId;
+        if (loadingId != 0) {
+            _requestsPhotos[loadingId] = photoId;
+        }
     } else {
 #if QT_VERSION >= 0x050000
         emit photoDownloaded(photoId, "file:///" + avatarFilePath);
@@ -133,8 +138,13 @@ qint64 AvatarDownloader::downloadAvatar(TgObject peer)
     QString avatarFilePath = _client->sessionDirectory().absoluteFilePath(relativePath);
 
     if (!_downloadedAvatars.contains(photoId)) {
+        if (_requestsAvatars.values().contains(photoId)) {
+            return photoId;
+        }
         qint64 loadingId = _client->downloadFile(avatarFilePath, peer).toLongLong();
-        _requestsAvatars[loadingId] = photoId;
+        if (loadingId != 0) {
+            _requestsAvatars[loadingId] = photoId;
+        }
     } else {
 #if QT_VERSION >= 0x050000
         emit avatarDownloaded(photoId, "file:///" + avatarFilePath + ".png");
