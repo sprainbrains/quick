@@ -76,6 +76,7 @@ DialogsModel::DialogsModel(QObject *parent)
     , _avatarDownloader(0)
     , _folders(0)
     , _lastPinnedIndex(-1)
+    , _activePeer()
     , _fetchTimer()
     , _headTimer()
     , _saveTimer()
@@ -242,42 +243,74 @@ QList<int> DialogsModel::pinnedOrder(qint32 folderIndex) const
     return order;
 }
 
-void DialogsModel::markPeerRead(const QVariant &peerBytes)
+void DialogsModel::setActivePeer(const QVariant &peerBytes)
 {
     QMutexLocker lock(&_mutex);
     const QByteArray bytes = peerBytes.toByteArray();
-    if (bytes.isEmpty())
+    _activePeer = bytes.isEmpty() ? TgObject() : qDeserialize(bytes).toMap();
+}
+
+void DialogsModel::markPeerReadProgress(qint32 maxId, qint32 newlyRead, bool clearAll)
+{
+    QMutexLocker lock(&_mutex);
+    if (ID(_activePeer) == 0 || maxId <= 0)
         return;
-    const TgObject peer = qDeserialize(bytes).toMap();
     qint32 row = -1;
     for (qint32 i = 0; i < _dialogs.size(); ++i) {
-        if (samePeer(_dialogs.at(i)["peer"].toMap(), peer)) {
+        if (samePeer(_dialogs.at(i)["peer"].toMap(), _activePeer)) {
             row = i;
             break;
         }
     }
     if (row < 0)
         return;
+
     TgObject &dialog = _dialogs[row];
     const qint32 top = dialog["topMessageId"].toInt();
-    const bool hadUnread = isUnread(row);
-    const qint32 readInbox = dialog["read_inbox_max_id"].toInt();
-    if (hadUnread) {
-        dialog["unread_count"] = 0;
-        dialog["unread_mark"] = false;
+    const qint32 oldRead = dialog["read_inbox_max_id"].toInt();
+    const qint32 newRead = qMax(oldRead, maxId);
+    const int oldUnread = dialog["unread_count"].toInt();
+    const bool oldMark = dialog["unread_mark"].toBool();
+    int newUnread = oldUnread;
+    if (newUnread > 0 && newlyRead > 0)
+        newUnread = qMax(0, newUnread - newlyRead);
+    if (clearAll || (top > 0 && newRead >= top))
+        newUnread = 0;
+    bool newMark = oldMark;
+    if (newUnread == 0 || clearAll || (top > 0 && newRead >= top))
+        newMark = false;
+
+    if (newRead == oldRead && newUnread == oldUnread && newMark == oldMark)
+        return;
+
+    dialog["read_inbox_max_id"] = newRead;
+    dialog["unread_count"] = newUnread;
+    dialog["unread_mark"] = newMark;
+    if (newUnread == 0) {
         dialog["unread_mentions_count"] = 0;
         dialog["unread_reactions_count"] = 0;
         dialog["unread_poll_votes_count"] = 0;
-        dialog["read_inbox_max_id"] = top;
-        dialog["folderRevision"] = -1;
-        emit dataChanged(index(row), index(row));
-        notifyFoldersUnread();
-        scheduleCacheSave();
     }
-    if (_client && _client->isAuthorized() && top > 0 && (hadUnread || top > readInbox)) {
-        const TgObject inputPeer = TgClient::toInputPeer(peer);
-        _client->messagesReadHistory(inputPeer, top);
+    dialog["folderRevision"] = -1;
+
+    // Keep peerBytes in sync for the next open of this chat.
+    const QByteArray oldBytes = dialog["peerBytes"].toByteArray();
+    if (!oldBytes.isEmpty()) {
+        TgObject peerState = qDeserialize(oldBytes).toMap();
+        peerState["read_inbox_max_id"] = newRead;
+        peerState["unread_count"] = newUnread;
+        peerState["unread_mark"] = newMark;
+        if (newUnread == 0) {
+            peerState["unread_mentions_count"] = 0;
+            peerState["unread_reactions_count"] = 0;
+            peerState["unread_poll_votes_count"] = 0;
+        }
+        dialog["peerBytes"] = qSerialize(peerState);
     }
+
+    emit dataChanged(index(row), index(row));
+    notifyFoldersUnread();
+    scheduleCacheSave();
 }
 
 qint32 DialogsModel::folderPinnedRank(qint32 row, qint32 folderIndex) const

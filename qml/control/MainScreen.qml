@@ -82,11 +82,22 @@ Item {
 
         onScrollTo: {
             messagePage.messagesView.positionViewAtIndex(index, ListView.End);
+            messagePage.markVisibleRead();
+        }
+
+        onScrollToUnread: {
+            messagePage.messagesView.positionViewAtIndex(index, ListView.Beginning);
+            messagePage.markVisibleRead();
+        }
+
+        onReadHistoryProgress: {
+            dialogsModel.markPeerReadProgress(maxId, newlyRead, clearAll);
         }
 
         onScrollForNew: {
             if (messagePage.messagesView.atYEnd) {
                 messagePage.messagesView.positionViewAtIndex(messagePage.messagesView.count - 1, ListView.End);
+                messagePage.markVisibleRead();
             }
         }
 

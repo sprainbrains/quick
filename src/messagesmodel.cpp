@@ -7,6 +7,7 @@
 #include <QUrl>
 #include <QDomDocument>
 #include <QRegularExpression>
+#include <QElapsedTimer>
 #include "avatardownloader.h"
 #ifndef KUTEGRAM_MOBILE
 #include <QFileDialog>
@@ -35,6 +36,20 @@ MessagesModel::MessagesModel(QObject *parent)
     , _downRequestId(0)
     , _upOffset(0)
     , _downOffset(0)
+    , _readInboxMaxId(0)
+    , _readReportedMaxId(0)
+    , _pendingReadMaxId(0)
+    , _pendingReadNewCount(0)
+    , _lastUnreadIndex(-1)
+    , _maxUnreadId(0)
+    , _unreadAtOpen(0)
+    , _sessionReadCount(0)
+    , _pendingReadClearsAll(false)
+    , _topMessageId(0)
+    , _initialPositioned(false)
+    , _isChannelPeer(false)
+    , _inputChannel()
+    , _readTimer()
     , _avatarDownloader(0)
     , _downloadRequests()
     , _uploadId(0)
@@ -44,6 +59,8 @@ MessagesModel::MessagesModel(QObject *parent)
 #if QT_VERSION < 0x050000
     setRoleNames(roleNames());
 #endif
+    _readTimer.setSingleShot(true);
+    connect(&_readTimer, &QTimer::timeout, this, &MessagesModel::flushReadHistory);
 }
 
 QHash<int, QByteArray> MessagesModel::roleNames() const
@@ -74,6 +91,7 @@ QHash<int, QByteArray> MessagesModel::roleNames() const
     roles[HasPhotoRole] = "hasPhoto";
     roles[MediaSpoilerRole] = "mediaSpoiler";
     roles[PhotoSpoilerRole] = "photoSpoiler";
+    roles[FirstUnreadRole] = "firstUnread";
 
     return roles;
 }
@@ -92,6 +110,20 @@ void MessagesModel::resetState()
     _downRequestId = 0;
     _upOffset = 0;
     _downOffset = 0;
+    _readInboxMaxId = 0;
+    _readReportedMaxId = 0;
+    _pendingReadMaxId = 0;
+    _pendingReadNewCount = 0;
+    _lastUnreadIndex = -1;
+    _maxUnreadId = 0;
+    _unreadAtOpen = 0;
+    _sessionReadCount = 0;
+    _pendingReadClearsAll = false;
+    _topMessageId = 0;
+    _initialPositioned = false;
+    _isChannelPeer = false;
+    _inputChannel = TgObject();
+    _readTimer.stop();
 }
 
 void MessagesModel::setClient(QObject *client)
@@ -121,6 +153,7 @@ void MessagesModel::setClient(QObject *client)
     connect(_client, SIGNAL(fileUploading(TgLongVariant,TgLongVariant,TgLongVariant,qint32)), this, SLOT(fileUploading(TgLongVariant,TgLongVariant,TgLongVariant,qint32)));
     connect(_client, SIGNAL(fileUploaded(TgLongVariant,TgObject)), this, SLOT(fileUploaded(TgLongVariant,TgObject)));
     connect(_client, SIGNAL(fileUploadCanceled(TgLongVariant)), this, SLOT(fileUploadCanceled(TgLongVariant)));
+    connect(_client, SIGNAL(rpcError(qint32,QString,TgLongVariant)), this, SLOT(handleRpcError(qint32,QString,TgLongVariant)));
 }
 
 QObject* MessagesModel::client() const
@@ -153,16 +186,31 @@ void MessagesModel::setPeer(QByteArray bytes)
 {
     QMutexLocker lock(&_mutex);
 
+    if (_pendingReadMaxId > 0)
+        flushReadHistory();
     resetState();
     _downloadRequests.clear();
 
     _peer = qDeserialize(bytes).toMap();
     _inputPeer = TgClient::toInputPeer(_peer);
+    _isChannelPeer = _inputPeer["_"].toInt() == TLType::InputPeerChannel;
+    if (_isChannelPeer) {
+        _inputChannel = TgObject();
+        ID_PROPERTY(_inputChannel) = TLType::InputChannel;
+        _inputChannel["channel_id"] = TgClient::getPeerId(_peer);
+        _inputChannel["access_hash"] = _peer["access_hash"];
+    }
     cancelUpload();
 
-    _upOffset = _downOffset = qMax(_peer["read_inbox_max_id"].toInt(), _peer["read_outbox_max_id"].toInt());
-    fetchMoreUpwards();
-    fetchMoreDownwards();
+    _readInboxMaxId = _peer["read_inbox_max_id"].toInt();
+    _readReportedMaxId = _readInboxMaxId;
+    _unreadAtOpen = _peer["unread_count"].toInt();
+    _topMessageId = _peer["top_message"].toInt();
+    _upOffset = -1;
+    _downOffset = -1;
+    // Initial load: latest batch. Older history is loaded on demand.
+    _downRequestId = _client->messagesGetHistory(_inputPeer, 0, 0, 0, BATCH_SIZE);
+    emit peerReset();
 }
 
 QByteArray MessagesModel::peer() const
@@ -208,6 +256,9 @@ QVariant MessagesModel::data(const QModelIndex &index, int role) const
         return false;
     }
 
+    if (role == FirstUnreadRole)
+        return index.row() == _lastUnreadIndex;
+
     return _history[index.row()][roleNames()[role]];
 }
 
@@ -252,14 +303,16 @@ void MessagesModel::messagesGetHistoryResponse(TgObject data, TgLongVariant mess
     QMutexLocker lock(&_mutex);
 
     if (messageId == _downRequestId) {
-        handleHistoryResponse(data, messageId);
         _downRequestId = 0;
+        handleHistoryResponse(data, messageId);
+        maybeEmitInitialPosition();
         return;
     }
 
     if (messageId == _upRequestId) {
-        handleHistoryResponseUpwards(data, messageId);
         _upRequestId = 0;
+        handleHistoryResponseUpwards(data, messageId);
+        maybeEmitInitialPosition();
         return;
     }
 }
@@ -307,13 +360,8 @@ void MessagesModel::handleHistoryResponse(TgObject data, TgLongVariant messageId
         messagesRows.append(createRow(message, sender, users, chats));
     }
 
-    qint32 oldOffset = _downOffset;
-    qint32 newOffset = messages.first().toMap()["id"].toInt();
-    if (_downOffset != newOffset && messages.size() == BATCH_SIZE) {
-        _downOffset = newOffset;
-    } else {
-        _downOffset = -1;
-    }
+    _downOffset = -1;
+    _upOffset = messages.size() == BATCH_SIZE ? messages.last().toMap()["id"].toInt() : -1;
 
     qint32 oldSize = _history.size();
 
@@ -324,11 +372,7 @@ void MessagesModel::handleHistoryResponse(TgObject data, TgLongVariant messageId
     if (oldSize > 0) {
         emit dataChanged(index(oldSize - 1), index(oldSize - 1));
     }
-
-    // aka it is the first time when history is loaded in chat
-    if (qMax(_peer["read_inbox_max_id"].toInt(), _peer["read_outbox_max_id"].toInt()) == oldOffset) {
-        emit scrollTo(_history.size() - 1);
-    }
+    updateUnreadAnchor();
 
 
     if (_avatarDownloader) {
@@ -390,13 +434,10 @@ void MessagesModel::handleHistoryResponseUpwards(TgObject data, TgLongVariant me
         messagesRows.append(createRow(message, sender, users, chats));
     }
 
-    qint32 oldOffset = _upOffset;
-    qint32 newOffset = messages.last().toMap()["id"].toInt();
-    if (_upOffset != newOffset && messages.size() == BATCH_SIZE) {
-        _upOffset = newOffset;
-    } else {
+    if (messages.size() == BATCH_SIZE)
+        _upOffset = messages.last().toMap()["id"].toInt();
+    else
         _upOffset = -1;
-    }
 
     qint32 oldSize = _history.size();
 
@@ -407,13 +448,7 @@ void MessagesModel::handleHistoryResponseUpwards(TgObject data, TgLongVariant me
     if (oldSize > 0) {
         emit dataChanged(index(messagesRows.size()), index(messagesRows.size()));
     }
-
-    // aka it is the first time when history is loaded in chat
-    if (qMax(_peer["read_inbox_max_id"].toInt(), _peer["read_outbox_max_id"].toInt()) == oldOffset) {
-        emit scrollTo(_history.size() - 1);
-    } else {
-        emit scrollTo(messagesRows.size());
-    }
+    updateUnreadAnchor();
 
     if (_avatarDownloader) {
         for (qint32 i = 0; i < users.size(); ++i) {
@@ -432,6 +467,7 @@ TgObject MessagesModel::createRow(TgObject message, TgObject sender, TgList user
 {
     TgObject row;
     row["messageId"] = message["id"];
+    row["out"] = message["out"].toBool();
 
     if (TgClient::isUser(sender)) {
         row["senderName"] = QString(sender["first_name"].toString() + " " + sender["last_name"].toString());
@@ -617,6 +653,122 @@ TgObject MessagesModel::createRow(TgObject message, TgObject sender, TgList user
     handleMessageAction(row, message, sender, users, chats);
 
     return row;
+}
+
+void MessagesModel::handleRpcError(qint32 errorCode, QString errorMessage, TgLongVariant messageId)
+{
+    Q_UNUSED(errorCode);
+    Q_UNUSED(errorMessage);
+    QMutexLocker lock(&_mutex);
+    if (messageId == _upRequestId) {
+        _upRequestId = 0;
+        _upOffset = -1;
+    }
+    if (messageId == _downRequestId) {
+        _downRequestId = 0;
+        _downOffset = -1;
+    }
+    maybeEmitInitialPosition();
+}
+
+void MessagesModel::updateUnreadAnchor()
+{
+    qint32 lastUnread = -1;
+    qint32 maxUnreadId = 0;
+    for (qint32 i = 0; i < _history.size(); ++i) {
+        const TgObject &row = _history.at(i);
+        const qint32 id = row["messageId"].toInt();
+        if (id > _readInboxMaxId && !row["out"].toBool()) {
+            lastUnread = i;
+            if (id > maxUnreadId)
+                maxUnreadId = id;
+        }
+    }
+    _lastUnreadIndex = lastUnread;
+    _maxUnreadId = maxUnreadId;
+}
+
+void MessagesModel::maybeEmitInitialPosition()
+{
+    if (_initialPositioned)
+        return;
+    if (_upRequestId.toLongLong() || _downRequestId.toLongLong())
+        return;
+    _initialPositioned = true;
+    updateUnreadAnchor();
+    if (_history.isEmpty())
+        return;
+    // Jump to the last unread incoming message when there are unread messages
+    // in the loaded window; otherwise open at the newest message.
+    if (_lastUnreadIndex >= 0)
+        emit scrollToUnread(_lastUnreadIndex);
+    else
+        emit scrollTo(_history.size() - 1);
+}
+
+void MessagesModel::markVisibleRead(qint32 firstIndex, qint32 lastIndex)
+{
+    QMutexLocker lock(&_mutex);
+    if (!_client || !_client->isAuthorized() || _history.isEmpty())
+        return;
+    if (!_initialPositioned)
+        return;
+
+    firstIndex = qBound<qint32>(0, firstIndex, _history.size() - 1);
+    lastIndex = qBound<qint32>(0, lastIndex, _history.size() - 1);
+    if (firstIndex > lastIndex)
+        qSwap(firstIndex, lastIndex);
+
+    const qint32 threshold = qMax(_readReportedMaxId, _pendingReadMaxId);
+    qint32 maxIncoming = 0;
+    qint32 newlyRead = 0;
+    for (qint32 i = firstIndex; i <= lastIndex; ++i) {
+        const TgObject &row = _history.at(i);
+        if (row["out"].toBool())
+            continue;
+        const qint32 id = row["messageId"].toInt();
+        if (id > maxIncoming)
+            maxIncoming = id;
+        if (id > threshold && id > _readInboxMaxId)
+            ++newlyRead;
+    }
+    if (maxIncoming <= 0 || maxIncoming <= threshold || maxIncoming <= _readInboxMaxId)
+        return;
+    _pendingReadMaxId = qMax(_pendingReadMaxId, maxIncoming);
+    _pendingReadNewCount += newlyRead;
+    _sessionReadCount += newlyRead;
+    const bool atTop = (_topMessageId > 0 && maxIncoming >= _topMessageId);
+    const bool allCounted = (_unreadAtOpen > 0 && _sessionReadCount >= _unreadAtOpen);
+    if (atTop || allCounted)
+        _pendingReadClearsAll = true;
+    if (!_readTimer.isActive())
+        _readTimer.start(250);
+}
+
+void MessagesModel::flushReadHistory()
+{
+    QMutexLocker lock(&_mutex);
+    if (!_client || !_client->isAuthorized())
+        return;
+    const qint32 maxId = _pendingReadMaxId;
+    const qint32 newlyRead = _pendingReadNewCount;
+    const bool clearAll = _pendingReadClearsAll;
+    _pendingReadMaxId = 0;
+    _pendingReadNewCount = 0;
+    _pendingReadClearsAll = false;
+    if (maxId <= _readReportedMaxId || maxId <= 0)
+        return;
+
+    _readReportedMaxId = qMax(_readReportedMaxId, maxId);
+    if (_isChannelPeer)
+        _client->channelsReadHistory(_inputChannel, maxId);
+    else
+        _client->messagesReadHistory(_inputPeer, maxId);
+    // Also advance the local unread anchor so a second open of the same chat
+    // does not treat already viewed messages as unread again.
+    if (maxId > _readInboxMaxId)
+        _readInboxMaxId = maxId;
+    emit readHistoryProgress(maxId, newlyRead, clearAll);
 }
 
 void MessagesModel::linkActivated(QString link, qint32 listIndex)
@@ -843,7 +995,7 @@ void MessagesModel::gotMessageUpdate(TgObject update, TgLongVariant messageId)
 {
     QMutexLocker lock(&_mutex);
 
-    if (_downOffset != -1) {
+    if (_downRequestId.toLongLong()) {
         return;
     }
 
@@ -934,6 +1086,7 @@ void MessagesModel::gotMessageUpdate(TgObject update, TgLongVariant messageId)
         _avatarDownloader->downloadPhoto(messageRow["_photoToDownload"].toMap());
     }
 
+    updateUnreadAnchor();
     emit scrollForNew();
 }
 
@@ -949,7 +1102,7 @@ void MessagesModel::gotUpdate(TgObject update, TgLongVariant messageId, TgList u
     case TLType::UpdateNewMessage:
     case TLType::UpdateNewChannelMessage:
     {
-        if (_downOffset != -1) {
+        if (_downRequestId.toLongLong()) {
             return;
         }
 
@@ -999,6 +1152,7 @@ void MessagesModel::gotUpdate(TgObject update, TgLongVariant messageId, TgList u
             _avatarDownloader->downloadPhoto(messageRow["_photoToDownload"].toMap());
         }
 
+        updateUnreadAnchor();
         emit scrollForNew();
         break;
     }

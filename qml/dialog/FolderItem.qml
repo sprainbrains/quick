@@ -3,35 +3,42 @@ import QtQuick 2.0
 Item {
     height: ListView.view.height
     width: tabContent.width + 10 * kgScaling
+    readonly property real iconSize: Math.ceil(12 * kgScaling * 1.35)
+    readonly property real badgeSize: Math.ceil(15 * kgScaling)
 
     Row {
         id: tabContent
-        anchors.centerIn: parent
-        spacing: 5 * kgScaling
+        anchors.verticalCenter: parent.verticalCenter
+        anchors.horizontalCenter: parent.horizontalCenter
+        spacing: 4 * kgScaling
 
         //TODO: only icon, only text, text + icon
         Image {
+            anchors.verticalCenter: parent.verticalCenter
             source: icon
             smooth: true
-            width: folderText.font.pixelSize * 1.5
-            height: width
+            width: iconSize
+            height: iconSize
             asynchronous: true
             visible: icon.length != 0
         }
 
         Text {
             id: folderText
+            anchors.verticalCenter: parent.verticalCenter
             text: title
             visible: title.length != 0
             color: "#FFFFFF"
             font.pixelSize: 12 * kgScaling
+            height: Math.ceil(font.pixelSize * 1.35)
+            verticalAlignment: Text.AlignVCenter
         }
 
         Rectangle {
             id: unreadBadge
             visible: unreadCount > 0
             anchors.verticalCenter: parent.verticalCenter
-            height: 16 * kgScaling
+            height: badgeSize
             width: Math.max(height, unreadText.width + 8 * kgScaling)
             radius: height / 2
             color: "#E53935"
@@ -46,6 +53,7 @@ Item {
             }
         }
     }
+
 
     MouseArea {
         anchors.fill: parent

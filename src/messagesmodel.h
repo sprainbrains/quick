@@ -4,6 +4,7 @@
 #include <QAbstractListModel>
 #include <QVariant>
 #include <QMutex>
+#include <QTimer>
 #include "tgclient.h"
 #include "avatardownloader.h"
 
@@ -29,6 +30,21 @@ private:
 
     qint32 _upOffset;
     qint32 _downOffset;
+
+    qint32 _readInboxMaxId;
+    qint32 _readReportedMaxId;
+    qint32 _pendingReadMaxId;
+    qint32 _pendingReadNewCount;
+    qint32 _lastUnreadIndex;
+    qint32 _maxUnreadId;
+    qint32 _unreadAtOpen;
+    qint32 _sessionReadCount;
+    bool _pendingReadClearsAll;
+    qint32 _topMessageId;
+    bool _initialPositioned;
+    bool _isChannelPeer;
+    TgObject _inputChannel;
+    QTimer _readTimer;
 
     AvatarDownloader* _avatarDownloader;
 
@@ -59,7 +75,8 @@ private:
         PhotoFileRole,
         HasPhotoRole,
         PhotoSpoilerRole,
-        MediaSpoilerRole
+        MediaSpoilerRole,
+        FirstUnreadRole
     };
 
 public:
@@ -87,6 +104,9 @@ public:
 
 signals:
     void scrollTo(qint32 index);
+    void scrollToUnread(qint32 index);
+    void peerReset();
+    void readHistoryProgress(qint32 maxId, qint32 newlyRead, bool clearAll);
     void downloadUpdated(qint32 messageId, qint32 state, QString filePath);
     void draftChanged(QString draft);
     void uploadingProgress(qint32 progress);
@@ -115,6 +135,9 @@ public slots:
     void handleMessageChanged(TgLongVariant oldMsg, TgLongVariant newMsg);
     void handleDisconnected();
     void gotUpdate(TgObject update, TgLongVariant messageId, TgList users, TgList chats, qint32 date, qint32 seq, qint32 seqStart);
+    void handleRpcError(qint32 errorCode, QString errorMessage, TgLongVariant messageId);
+
+    Q_INVOKABLE void markVisibleRead(qint32 firstIndex, qint32 lastIndex);
 
     bool canFetchMoreDownwards() const;
     void fetchMoreDownwards();
@@ -122,6 +145,9 @@ public slots:
     bool canFetchMoreUpwards() const;
     void fetchMoreUpwards();
 
+    void flushReadHistory();
+    void updateUnreadAnchor();
+    void maybeEmitInitialPosition();
     void linkActivated(QString link, qint32 index);
     void openUrl(QString link);
     void downloadFile(qint32 index);

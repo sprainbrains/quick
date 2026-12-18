@@ -3,10 +3,11 @@ import QtQuick 2.0
 Item {
     width: 240
     height: 40 * kgScaling
+    readonly property real lineHeight: Math.ceil(12 * kgScaling * 1.35)
 
     function openDialog() {
-        dialogsModel.markPeerRead(peerBytes);
         messagesModel.peer = peerBytes;
+        dialogsModel.setActivePeer(peerBytes);
         topBar.peerTitle = title;
         topBar.peerThumbnailColor = thumbnailColor;
         topBar.peerThumbnailText = thumbnailText;
@@ -91,24 +92,28 @@ Item {
     Column {
         anchors.left: avatarRect.right
         anchors.right: parent.right
-        anchors.verticalCenter: avatarRect.verticalCenter
+        anchors.verticalCenter: parent.verticalCenter
         anchors.leftMargin: avatarRect.anchors.leftMargin
-        anchors.rightMargin: anchors.leftMargin
+        anchors.rightMargin: anchors.leftMargin + 4 * kgScaling
 
         Item {
             anchors.left: parent.left
             anchors.right: parent.right
-            height: messageTimeText.height
+            height: lineHeight
 
             Text {
+                id: titleText
                 text: title
                 elide: Text.ElideRight
                 font.pixelSize: 12 * kgScaling
                 font.bold: unreadCount > 0 || unreadMark
                 color: unreadCount > 0 || unreadMark ? "#000000" : "#333333"
-                anchors.top: parent.top
                 anchors.left: parent.left
                 anchors.right: messageTimeText.left
+                anchors.rightMargin: 4 * kgScaling
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                verticalAlignment: Text.AlignVCenter
             }
 
             Text {
@@ -116,23 +121,27 @@ Item {
                 text: messageTime
                 color: "#999999"
                 font.pixelSize: 12 * kgScaling
-                anchors.top: parent.top
                 anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                verticalAlignment: Text.AlignVCenter
             }
         }
 
         Item {
             anchors.left: parent.left
             anchors.right: parent.right
-            height: messageSenderLabel.height
+            height: lineHeight
 
             Text {
                 id: messageSenderLabel
                 text: messageSenderName
                 color: messageSenderColor
                 font.pixelSize: 12 * kgScaling
-                anchors.top: parent.top
                 anchors.left: parent.left
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                verticalAlignment: Text.AlignVCenter
             }
 
             Text {
@@ -141,10 +150,12 @@ Item {
                 color: "#8D8D8D"
                 elide: Text.ElideRight
                 font.pixelSize: 12 * kgScaling
-                anchors.top: parent.top
                 anchors.left: messageSenderLabel.right
                 anchors.right: unreadBadge.visible ? unreadBadge.left : parent.right
                 anchors.rightMargin: unreadBadge.visible ? 4 * kgScaling : 0
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                verticalAlignment: Text.AlignVCenter
 
                 onLinkActivated: {
                     openDialog();
@@ -156,7 +167,7 @@ Item {
                 visible: unreadCount > 0
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                height: 16 * kgScaling
+                height: 15 * kgScaling
                 width: Math.max(height, unreadText.width + 8 * kgScaling)
                 radius: height / 2
                 color: globalAccent

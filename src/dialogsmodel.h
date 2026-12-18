@@ -93,7 +93,9 @@ public:
     bool isUnread(qint32 row) const;
     qint32 unreadCount(qint32 row) const;
     qint32 pinnedRank(qint32 row, qint32 folderIndex) const;
-    Q_INVOKABLE void markPeerRead(const QVariant &peerBytes);
+    Q_INVOKABLE void setActivePeer(const QVariant &peerBytes);
+    Q_INVOKABLE void markPeerReadProgress(qint32 maxId, qint32 newlyRead, bool clearAll);
+    TgObject _activePeer;
     void notifyFoldersUnread();
     QVector<int> unreadCountsByFolder();
     Q_INVOKABLE QList<int> pinnedOrder(qint32 folderIndex) const;
