@@ -52,6 +52,7 @@ void DialogFolderModel::setSource(QObject *source)
         connect(_source, SIGNAL(layoutChanged(QList<QPersistentModelIndex>,QAbstractItemModel::LayoutChangeHint)),
                 this, SLOT(onSourceLayoutChanged()));
         connect(_source, SIGNAL(modelReset()), this, SLOT(onSourceReset()));
+        connect(_source, SIGNAL(statusChanged()), this, SLOT(refreshFilter()));
         connect(_source, SIGNAL(destroyed(QObject*)), this, SLOT(onSourceDestroyed(QObject*)));
     }
 
@@ -110,11 +111,81 @@ QVector<int> DialogFolderModel::filteredRows() const
 
     const int count = _source->rowCount();
     result.reserve(count);
-    for (int i = 0; i < count; ++i) {
-        if (acceptRow(i))
-            result.append(i);
+    if (_folderIndex < 0 || _source->isDefaultFolder(_folderIndex)) {
+        for (int i = 0; i < count; ++i) {
+            if (acceptRow(i))
+                result.append(i);
+        }
+        return result;
     }
+
+    QList<QPair<int, int> > pinned;
+    QVector<int> rest;
+    rest.reserve(count);
+    for (int i = 0; i < count; ++i) {
+        if (!acceptRow(i))
+            continue;
+        const qint32 rank = _source->folderPinnedRank(i, _folderIndex);
+        if (rank >= 0)
+            pinned.append(qMakePair(rank, i));
+        else
+            rest.append(i);
+    }
+    std::sort(pinned.begin(), pinned.end());
+    result.reserve(pinned.size() + rest.size());
+    for (int i = 0; i < pinned.size(); ++i)
+        result.append(pinned.at(i).second);
+    result += rest;
     return result;
+}
+
+void DialogFolderModel::syncRows(const QVector<int> &newRows)
+{
+    if (newRows == _rows)
+        return;
+
+    // Remove rows that are no longer displayed.
+    for (int i = _rows.size() - 1; i >= 0; --i) {
+        if (newRows.contains(_rows.at(i)))
+            continue;
+        beginRemoveRows(QModelIndex(), i, i);
+        _rows.removeAt(i);
+        endRemoveRows();
+    }
+
+    // If the remaining rows are no longer in the desired order (for example
+    // pinned order changed), it is safer to rebuild than to display a wrong
+    // order. This only happens when folder definitions change.
+    int check = 0;
+    for (int i = 0; i < newRows.size() && check < _rows.size(); ++i) {
+        if (newRows.at(i) == _rows.at(check))
+            ++check;
+    }
+    if (check != _rows.size()) {
+        beginResetModel();
+        _rows = newRows;
+        endResetModel();
+        return;
+    }
+
+    // Insert missing rows at their position relative to already displayed rows.
+    for (int i = 0; i < newRows.size(); ++i) {
+        const int sourceRow = newRows.at(i);
+        if (indexOfSourceRow(sourceRow) >= 0)
+            continue;
+
+        int pos = _rows.size();
+        for (int j = i + 1; j < newRows.size(); ++j) {
+            const int existing = indexOfSourceRow(newRows.at(j));
+            if (existing >= 0) {
+                pos = existing;
+                break;
+            }
+        }
+        beginInsertRows(QModelIndex(), pos, pos);
+        _rows.insert(pos, sourceRow);
+        endInsertRows();
+    }
 }
 
 void DialogFolderModel::rebuildRows()
@@ -139,32 +210,7 @@ void DialogFolderModel::refreshFilter()
         return;
     }
 
-    const QVector<int> newRows = filteredRows();
-    if (newRows == _rows)
-        return;
-
-    // Apply removals then insertions so the list view keeps its position even
-    // when one folder's membership changes.
-    // New rows are sorted source indices; old _rows are also sorted.
-    for (int i = _rows.size() - 1; i >= 0; --i) {
-        if (std::binary_search(newRows.constBegin(), newRows.constEnd(), _rows.at(i)))
-            continue;
-        beginRemoveRows(QModelIndex(), i, i);
-        _rows.removeAt(i);
-        endRemoveRows();
-    }
-
-    for (int i = 0; i < newRows.size(); ++i) {
-        const int sourceRow = newRows.at(i);
-        if (std::binary_search(_rows.constBegin(), _rows.constEnd(), sourceRow))
-            continue;
-
-        const int pos = int(std::lower_bound(_rows.constBegin(), _rows.constEnd(), sourceRow)
-                            - _rows.constBegin());
-        beginInsertRows(QModelIndex(), pos, pos);
-        _rows.insert(pos, sourceRow);
-        endInsertRows();
-    }
+    syncRows(filteredRows());
 }
 
 int DialogFolderModel::indexOfSourceRow(qint32 sourceRow) const
@@ -187,14 +233,19 @@ QVariant DialogFolderModel::data(const QModelIndex &index, int role) const
     if (!_source || !index.isValid() || index.row() < 0 || index.row() >= _rows.size())
         return QVariant();
 
-    return _source->data(_source->index(_rows.at(index.row())), role);
+    const qint32 sourceRow = _rows.at(index.row());
+    if (role == DialogsModel::pinnedRoleId())
+        return _source->isFolderPinned(sourceRow, _folderIndex);
+
+    return _source->data(_source->index(sourceRow), role);
 }
 
 QHash<int, QByteArray> DialogFolderModel::roleNames() const
 {
-    if (_source)
-        return _source->roleNames();
-    return QAbstractListModel::roleNames();
+    // QML queries roleNames when the model object is created, which happens
+    // before the source property is assigned. Roles must therefore be
+    // available without the source model.
+    return DialogsModel::dialogRoleNames();
 }
 
 void DialogFolderModel::onSourceRowsInserted(const QModelIndex &parent, int first, int last)
@@ -204,31 +255,11 @@ void DialogFolderModel::onSourceRowsInserted(const QModelIndex &parent, int firs
         return;
 
     const int count = last - first + 1;
-
-    // Existing source rows at/after the insertion point shift by count.
     for (int i = 0; i < _rows.size(); ++i) {
         if (_rows[i] >= first)
             _rows[i] += count;
     }
-
-    QVector<int> accepted;
-    accepted.reserve(count);
-    for (int row = first; row <= last; ++row) {
-        if (acceptRow(row))
-            accepted.append(row);
-    }
-
-    if (accepted.isEmpty())
-        return;
-
-    int proxyPos = 0;
-    while (proxyPos < _rows.size() && _rows.at(proxyPos) < accepted.first())
-        ++proxyPos;
-
-    beginInsertRows(QModelIndex(), proxyPos, proxyPos + accepted.size() - 1);
-    for (int i = 0; i < accepted.size(); ++i)
-        _rows.insert(proxyPos + i, accepted.at(i));
-    endInsertRows();
+    syncRows(filteredRows());
 }
 
 void DialogFolderModel::onSourceRowsRemoved(const QModelIndex &parent, int first, int last)
@@ -268,62 +299,10 @@ void DialogFolderModel::onSourceRowsAboutToBeMoved(const QModelIndex &parent, in
 {
     Q_UNUSED(parent);
     Q_UNUSED(destinationParent);
-
-    _pendingMove = false;
-    _moveDest = -1;
-    _moveProxyStart = -1;
-    _moveProxyCount = 0;
-
-    if (!_source || start < 0 || end < start || destinationRow < 0
-            || (destinationRow >= start && destinationRow <= end)
-            || destinationRow > _source->rowCount())
-        return;
-
-    // Count moved rows accepted by this folder.
-    QVector<int> proxyPositions;
-    for (int sourceRow = start; sourceRow <= end; ++sourceRow) {
-        if (!acceptRow(sourceRow))
-            continue;
-        const int p = indexOfSourceRow(sourceRow);
-        if (p >= 0)
-            proxyPositions.append(p);
-    }
-
-    if (proxyPositions.isEmpty())
-        return;
-
-    // Accepted moved rows form a contiguous block in the proxy list.
-    const int proxyStart = proxyPositions.first();
-    const int proxyCount = proxyPositions.size();
-
-    // Insertion position among the remaining proxy rows. destinationRow is
-    // expressed in pre-move source coordinates.
-    int targetProxy = 0;
-    for (int i = 0; i < _rows.size(); ++i) {
-        const int sourceRow = _rows.at(i);
-        if (sourceRow >= start && sourceRow <= end)
-            continue;
-        if (sourceRow < destinationRow)
-            targetProxy = i + 1;
-        else
-            break;
-    }
-
-    // Destination right next to the moved block does not reorder proxy rows.
-    if (destinationRow == start || destinationRow == end + 1)
-        return;
-    if (targetProxy >= proxyStart && targetProxy <= proxyStart + proxyCount)
-        return;
-
-    // beginMoveRows destinationChild is in pre-removal proxy coordinates.
-    int proxyDest = targetProxy;
-    if (targetProxy > proxyStart + proxyCount)
-        proxyDest += proxyCount;
-
+    Q_UNUSED(start);
+    Q_UNUSED(end);
+    Q_UNUSED(destinationRow);
     _pendingMove = true;
-    _moveProxyStart = proxyStart;
-    _moveProxyCount = proxyCount;
-    _moveDest = proxyDest;
 }
 
 void DialogFolderModel::onSourceRowsMoved(const QModelIndex &parent, int start, int end,
@@ -332,49 +311,73 @@ void DialogFolderModel::onSourceRowsMoved(const QModelIndex &parent, int start, 
     Q_UNUSED(parent);
     Q_UNUSED(destinationParent);
 
-    if (_pendingMove) {
-        _pendingMove = false;
+    _pendingMove = false;
+    if (!_source || start < 0 || end < start)
+        return;
 
-        const int proxyStart = _moveProxyStart;
-        const int proxyCount = _moveProxyCount;
-        const int proxyDest = _moveDest;
+    const QVector<int> mappedOld = mapSourceRows(_rows, start, end, destinationRow);
+    const QVector<int> newRows = filteredRows();
+    if (newRows == mappedOld) {
+        _rows = mappedOld;
+        return;
+    }
 
-        if (proxyStart >= 0 && proxyCount > 0) {
-            if (beginMoveRows(QModelIndex(), proxyStart, proxyStart + proxyCount - 1,
-                              QModelIndex(), proxyDest)) {
-                QVector<int> moved;
-                moved.reserve(proxyCount);
-                for (int i = 0; i < proxyCount; ++i)
-                    moved.append(_rows.takeAt(proxyStart));
+    // Find the moved source rows' positions in the old display list.
+    const int movedCount = end - start + 1;
+    const int newStart = destinationRow > end ? destinationRow - movedCount : destinationRow;
+    QVector<int> positions;
+    for (int i = 0; i < mappedOld.size(); ++i) {
+        if (mappedOld.at(i) >= newStart && mappedOld.at(i) < newStart + movedCount)
+            positions.append(i);
+    }
 
-                int insertAt = proxyDest;
-                if (proxyDest > proxyStart)
-                    insertAt -= proxyCount;
-                if (insertAt < 0)
-                    insertAt = 0;
-                if (insertAt > _rows.size())
-                    insertAt = _rows.size();
-                for (int i = 0; i < moved.size(); ++i)
-                    _rows.insert(insertAt + i, moved.at(i));
-
-                endMoveRows();
-                _rows = mapSourceRows(_rows, start, end, destinationRow);
-                return;
-            } else {
-                // Recompute the filtered list if the proxy move was rejected.
-                const QVector<int> newRows = filteredRows();
-                if (newRows != _rows) {
-                    beginResetModel();
-                    _rows = newRows;
-                    endResetModel();
+    if (!positions.isEmpty()) {
+        bool contiguous = true;
+        for (int i = 1; i < positions.size(); ++i) {
+            if (positions.at(i) != positions.at(i - 1) + 1) {
+                contiguous = false;
+                break;
+            }
+        }
+        if (contiguous) {
+            const int proxyStart = positions.first();
+            const int proxyCount = positions.size();
+            int targetPos = -1;
+            for (int i = 0; i < newRows.size(); ++i) {
+                if (newRows.at(i) == newStart || (newRows.at(i) >= newStart && newRows.at(i) < newStart + movedCount)) {
+                    targetPos = i;
+                    break;
                 }
-                return;
+            }
+            if (targetPos >= 0) {
+                int proxyDest = targetPos;
+                if (targetPos > proxyStart)
+                    proxyDest += proxyCount;
+                if (proxyDest >= proxyStart && proxyDest <= proxyStart + proxyCount) {
+                    _rows = newRows;
+                    return;
+                }
+                if (beginMoveRows(QModelIndex(), proxyStart, proxyStart + proxyCount - 1,
+                                  QModelIndex(), proxyDest)) {
+                    QVector<int> moved;
+                    moved.reserve(proxyCount);
+                    for (int i = 0; i < proxyCount; ++i)
+                        moved.append(_rows.takeAt(proxyStart));
+                    int insertAt = proxyDest;
+                    if (proxyDest > proxyStart)
+                        insertAt -= proxyCount;
+                    insertAt = qBound(0, insertAt, _rows.size());
+                    for (int i = 0; i < moved.size(); ++i)
+                        _rows.insert(insertAt + i, moved.at(i));
+                    endMoveRows();
+                    _rows = newRows;
+                    return;
+                }
             }
         }
     }
 
-    // Source row indices changed even for rows we did not move in the proxy.
-    _rows = mapSourceRows(_rows, start, end, destinationRow);
+    syncRows(newRows);
 }
 
 void DialogFolderModel::onSourceDataChanged(const QModelIndex &topLeft,

@@ -5,6 +5,7 @@ Item {
     height: 40 * kgScaling
 
     function openDialog() {
+        dialogsModel.markPeerRead(peerBytes);
         messagesModel.peer = peerBytes;
         topBar.peerTitle = title;
         topBar.peerThumbnailColor = thumbnailColor;
@@ -15,6 +16,7 @@ Item {
     }
 
     MouseArea {
+        id: mouseArea
         anchors.fill: parent
         onClicked: {
             openDialog();
@@ -26,6 +28,20 @@ Item {
         if (messagesModel.peer == peerBytes) {
             topBar.peerAvatar = avatar;
         }
+    }
+
+    Rectangle {
+        id: highlightRect
+        anchors.fill: parent
+        visible: mouseArea.pressed
+        color: "#22000000"
+        z: 5
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        visible: pinned
+        color: "#11000000"
     }
 
     Rectangle {
@@ -88,6 +104,8 @@ Item {
                 text: title
                 elide: Text.ElideRight
                 font.pixelSize: 12 * kgScaling
+                font.bold: unreadCount > 0 || unreadMark
+                color: unreadCount > 0 || unreadMark ? "#000000" : "#333333"
                 anchors.top: parent.top
                 anchors.left: parent.left
                 anchors.right: messageTimeText.left
@@ -125,10 +143,32 @@ Item {
                 font.pixelSize: 12 * kgScaling
                 anchors.top: parent.top
                 anchors.left: messageSenderLabel.right
-                anchors.right: parent.right
+                anchors.right: unreadBadge.visible ? unreadBadge.left : parent.right
+                anchors.rightMargin: unreadBadge.visible ? 4 * kgScaling : 0
 
                 onLinkActivated: {
                     openDialog();
+                }
+            }
+
+            Rectangle {
+                id: unreadBadge
+                visible: unreadCount > 0
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                height: 16 * kgScaling
+                width: Math.max(height, unreadText.width + 8 * kgScaling)
+                radius: height / 2
+                color: globalAccent
+                z: 2
+
+                Text {
+                    id: unreadText
+                    anchors.centerIn: parent
+                    text: unreadCount > 999 ? "999+" : String(unreadCount)
+                    color: "#FFFFFF"
+                    font.bold: true
+                    font.pixelSize: 9 * kgScaling
                 }
             }
         }

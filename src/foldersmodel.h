@@ -5,6 +5,8 @@
 #include <QVariant>
 #include <QMutex>
 #include <QSet>
+#include <QVector>
+#include <QHash>
 #include "tgclient.h"
 
 class FoldersModel : public QAbstractListModel
@@ -29,12 +31,15 @@ private:
     QList<QSet<quint64> > _includeSets;
     QList<QSet<quint64> > _excludeSets;
     QList<TgObject> _compiledFilters;
+    QList<QHash<quint64, qint32> > _pinnedRanks;
+    QVector<int> _unreadCounts;
     void rebuildMatchers();
 
     enum FolderRoles {
         TitleRole = Qt::UserRole + 1,
         IconRole,
-        FolderIndexRole
+        FolderIndexRole,
+        UnreadCountRole
     };
 
     void setLoading(bool loading);
@@ -73,6 +78,7 @@ public slots:
     void authorized(TgLongVariant userId);
     void messagesGetDialogFiltersResponse(TgVector data, TgLongVariant messageId);
     void handleDisconnected();
+    void handleUpdate(TgObject update, TgLongVariant messageId, TgList users, TgList chats, qint32 date, qint32 seq, qint32 seqStart);
     Q_INVOKABLE void clearCache();
 
     void refresh();
@@ -82,6 +88,8 @@ public slots:
 
     static bool matchesFilter(TgObject filter, TgObject peer);
     bool matchesFilterIndex(qint32 folderIndex, TgObject peer);
+    qint32 pinnedRank(qint32 folderIndex, TgObject peer);
+    void setUnreadCounts(const QVector<int> &counts);
 
 };
 

@@ -48,6 +48,7 @@ private:
     bool acceptRow(qint32 sourceRow) const;
     QVector<int> filteredRows() const;
     void rebuildRows();
+    void syncRows(const QVector<int> &newRows);
     int indexOfSourceRow(qint32 sourceRow) const;
 
     DialogsModel *_source;

@@ -26,6 +26,25 @@ Item {
             color: "#FFFFFF"
             font.pixelSize: 12 * kgScaling
         }
+
+        Rectangle {
+            id: unreadBadge
+            visible: unreadCount > 0
+            anchors.verticalCenter: parent.verticalCenter
+            height: 16 * kgScaling
+            width: Math.max(height, unreadText.width + 8 * kgScaling)
+            radius: height / 2
+            color: "#E53935"
+
+            Text {
+                id: unreadText
+                anchors.centerIn: parent
+                text: unreadCount > 999 ? "999+" : String(unreadCount)
+                color: "#FFFFFF"
+                font.bold: true
+                font.pixelSize: 9 * kgScaling
+            }
+        }
     }
 
     MouseArea {

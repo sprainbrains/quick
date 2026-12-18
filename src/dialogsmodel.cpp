@@ -12,6 +12,7 @@
 #include <QThreadPool>
 #include <QStandardPaths>
 #include "messageutil.h"
+#include <algorithm>
 
 static void mergeGlobalPeers(TgList &target, const TgList &source)
 {
@@ -154,6 +155,7 @@ void DialogsModel::setFolders(QObject *model)
     if (!_folders) return;
 
     connect(_folders, SIGNAL(foldersChanged(QList<TgObject>)), this, SLOT(foldersChanged(QList<TgObject>)));
+    notifyFoldersUnread();
 }
 
 QObject* DialogsModel::folders() const
@@ -171,6 +173,151 @@ bool DialogsModel::loading() const
     return _loading;
 }
 
+bool DialogsModel::isUnread(qint32 row) const
+{
+    if (row < 0 || row >= _dialogs.size())
+        return false;
+    return _dialogs.at(row)["unread_count"].toInt() > 0 || _dialogs.at(row)["unread_mark"].toBool();
+}
+
+qint32 DialogsModel::unreadCount(qint32 row) const
+{
+    if (row < 0 || row >= _dialogs.size())
+        return 0;
+    return _dialogs.at(row)["unread_count"].toInt();
+}
+
+qint32 DialogsModel::pinnedRank(qint32 row, qint32 folderIndex) const
+{
+    if (row < 0 || row >= _dialogs.size() || !_folders)
+        return -1;
+    if (!_dialogs.at(row)["pinned"].toBool())
+        return -1;
+    return _folders->pinnedRank(folderIndex, _dialogs.at(row)["peer"].toMap());
+}
+
+void DialogsModel::notifyFoldersUnread()
+{
+    if (!_folders)
+        return;
+    const QVector<int> counts = unreadCountsByFolder();
+    _folders->setUnreadCounts(counts);
+    emit statusChanged();
+}
+
+QVector<int> DialogsModel::unreadCountsByFolder()
+{
+    QVector<int> counts;
+    if (!_folders)
+        return counts;
+    const QList<TgObject> &folders = _folders->foldersRef();
+    counts.fill(0, folders.size());
+    for (qint32 i = 0; i < _dialogs.size(); ++i) {
+        if (!isUnread(i))
+            continue;
+        for (qint32 j = 0; j < folders.size(); ++j) {
+            if (folderContains(i, j))
+                counts[j]++;
+        }
+    }
+    return counts;
+}
+
+QList<int> DialogsModel::pinnedOrder(qint32 folderIndex) const
+{
+    QList<int> order;
+    if (!_folders)
+        return order;
+    QList<QPair<int, int> > ranked;
+    for (qint32 i = 0; i < _dialogs.size(); ++i) {
+        if (!_dialogs.at(i)["pinned"].toBool())
+            continue;
+        const int rank = _folders->pinnedRank(folderIndex, _dialogs.at(i)["peer"].toMap());
+        if (rank >= 0)
+            ranked.append(qMakePair(rank, i));
+    }
+    std::sort(ranked.begin(), ranked.end());
+    for (int i = 0; i < ranked.size(); ++i)
+        order.append(ranked.at(i).second);
+    return order;
+}
+
+void DialogsModel::markPeerRead(const QVariant &peerBytes)
+{
+    QMutexLocker lock(&_mutex);
+    const QByteArray bytes = peerBytes.toByteArray();
+    if (bytes.isEmpty())
+        return;
+    const TgObject peer = qDeserialize(bytes).toMap();
+    qint32 row = -1;
+    for (qint32 i = 0; i < _dialogs.size(); ++i) {
+        if (samePeer(_dialogs.at(i)["peer"].toMap(), peer)) {
+            row = i;
+            break;
+        }
+    }
+    if (row < 0)
+        return;
+    TgObject &dialog = _dialogs[row];
+    const qint32 top = dialog["topMessageId"].toInt();
+    const bool hadUnread = isUnread(row);
+    const qint32 readInbox = dialog["read_inbox_max_id"].toInt();
+    if (hadUnread) {
+        dialog["unread_count"] = 0;
+        dialog["unread_mark"] = false;
+        dialog["unread_mentions_count"] = 0;
+        dialog["unread_reactions_count"] = 0;
+        dialog["unread_poll_votes_count"] = 0;
+        dialog["read_inbox_max_id"] = top;
+        dialog["folderRevision"] = -1;
+        emit dataChanged(index(row), index(row));
+        notifyFoldersUnread();
+        scheduleCacheSave();
+    }
+    if (_client && _client->isAuthorized() && top > 0 && (hadUnread || top > readInbox)) {
+        const TgObject inputPeer = TgClient::toInputPeer(peer);
+        _client->messagesReadHistory(inputPeer, top);
+    }
+}
+
+qint32 DialogsModel::folderPinnedRank(qint32 row, qint32 folderIndex) const
+{
+    if (row < 0 || row >= _dialogs.size() || !_folders)
+        return -1;
+    if (isDefaultFolder(folderIndex))
+        return _dialogs.at(row)["pinned"].toBool() ? 0 : -1;
+    return _folders->pinnedRank(folderIndex, _dialogs.at(row)["peer"].toMap());
+}
+
+bool DialogsModel::isFolderPinned(qint32 row, qint32 folderIndex) const
+{
+    if (row < 0 || row >= _dialogs.size())
+        return false;
+    if (isDefaultFolder(folderIndex))
+        return _dialogs.at(row)["pinned"].toBool();
+    return folderPinnedRank(row, folderIndex) >= 0;
+}
+
+bool DialogsModel::isDefaultFolder(qint32 folderIndex) const
+{
+    if (!_folders || folderIndex < 0)
+        return true;
+    const QList<TgObject> &folders = _folders->foldersRef();
+    if (folderIndex >= folders.size())
+        return true;
+    return folders.at(folderIndex)["_"].toInt() == TLType::DialogFilterDefault;
+}
+
+int DialogsModel::pinnedRoleId()
+{
+    return PinnedRole;
+}
+
+void DialogsModel::emitStatusChanged()
+{
+    emit statusChanged();
+}
+
 void DialogsModel::setLoading(bool loading)
 {
     if (_loading == loading)
@@ -184,6 +331,7 @@ void DialogsModel::foldersChanged(QList<TgObject> folders)
     Q_UNUSED(folders);
     // Folder membership is evaluated lazily and cached per dialog row when
     // the row is shown. Recomputing every dialog here blocked the UI thread.
+    notifyFoldersUnread();
 }
 
 void DialogsModel::resetState()
@@ -206,7 +354,7 @@ void DialogsModel::resetState()
     setLoading(false);
 }
 
-QHash<int, QByteArray> DialogsModel::roleNames() const
+QHash<int, QByteArray> DialogsModel::dialogRoleNames()
 {
     static QHash<int, QByteArray> roles;
 
@@ -223,8 +371,16 @@ QHash<int, QByteArray> DialogsModel::roleNames() const
     roles[PeerBytesRole] = "peerBytes";
     roles[MessageSenderNameRole] = "messageSenderName";
     roles[MessageSenderColorRole] = "messageSenderColor";
+    roles[UnreadCountRole] = "unreadCount";
+    roles[UnreadMarkRole] = "unreadMark";
+    roles[PinnedRole] = "pinned";
 
     return roles;
+}
+
+QHash<int, QByteArray> DialogsModel::roleNames() const
+{
+    return dialogRoleNames();
 }
 
 void DialogsModel::setClient(QObject *client)
@@ -344,6 +500,11 @@ void DialogsModel::loadCache(qint64 userId)
         row["title"] = row["title"].toString().left(128);
         row["messageSenderName"] = row["messageSenderName"].toString().left(64);
         row["folderRevision"] = -1;
+        if (!row.contains("unread_count"))
+            row["unread_count"] = 0;
+        if (!row.contains("unread_mark"))
+            row["unread_mark"] = false;
+        row["folderRank"] = -1;
 
         if (row["avatar"].toString().isEmpty()) {
             QString avatarPath;
@@ -386,6 +547,7 @@ void DialogsModel::loadCache(qint64 userId)
         if (_dialogs[i]["pinned"].toBool())
             _lastPinnedIndex = i;
     }
+    notifyFoldersUnread();
 }
 
 void DialogsModel::saveCache()
@@ -454,7 +616,15 @@ QVariant DialogsModel::data(const QModelIndex &index, int role) const
     if (index.row() < 0 || index.row() >= _dialogs.size())
         return QVariant();
 
-    return _dialogs[index.row()][roleNames()[role]];
+    const TgObject &row = _dialogs.at(index.row());
+    if (role == UnreadCountRole)
+        return row["unread_count"].toInt();
+    if (role == UnreadMarkRole)
+        return row["unread_mark"].toBool();
+    if (role == PinnedRole)
+        return row["pinned"].toBool();
+
+    return row[roleNames()[role]];
 }
 
 bool DialogsModel::canFetchMoreDownwards() const
@@ -693,6 +863,7 @@ void DialogsModel::messagesGetDialogsResponse(TgObject data, TgLongVariant messa
                 const qint32 j = it.value();
                 TgObject merged = rows[i];
                 merged["pinned"] = _dialogs[j]["pinned"];
+                merged["folderRevision"] = -1;
                 _dialogs[j] = merged;
                 emit dataChanged(index(j), index(j));
             } else if (!newKeys.contains(key)) {
@@ -717,6 +888,7 @@ void DialogsModel::messagesGetDialogsResponse(TgObject data, TgLongVariant messa
 
         _cacheLoaded = true;
         _cacheUserId = _userId.toLongLong();
+        notifyFoldersUnread();
         if (_avatarDownloader) {
             TgList usersList = data["users"].toList();
             TgList chatsList = data["chats"].toList();
@@ -800,6 +972,7 @@ void DialogsModel::messagesGetDialogsResponse(TgObject data, TgLongVariant messa
 
     _cacheLoaded = true;
     _cacheUserId = _userId.toLongLong();
+    notifyFoldersUnread();
     scheduleCacheSave();
 
     if (_avatarDownloader) {
@@ -873,8 +1046,14 @@ TgObject DialogsModel::createRow(TgObject dialog, TgObject peer, TgObject messag
 
     row["peer"] = peer;
     row["pinned"] = dialog["pinned"].toBool();
+    row["unread_mark"] = dialog["unread_mark"].toBool();
+    row["unread_count"] = dialog["unread_count"].toInt();
+    row["unread_mentions_count"] = dialog["unread_mentions_count"].toInt();
     row["silent"] = dialog["notify_settings"].toMap()["silent"].toBool();
     row["topMessageId"] = dialog["top_message"].toInt();
+    row["read_inbox_max_id"] = dialog["read_inbox_max_id"].toInt();
+    row["read_outbox_max_id"] = dialog["read_outbox_max_id"].toInt();
+    row["folderRank"] = -1;
 
     TgObject inputPeer = peer;
     inputPeer.unite(dialog);
@@ -1054,8 +1233,14 @@ void DialogsModel::gotMessageUpdate(TgObject update, TgLongVariant messageId)
     update["out"] = messageOut;
 
     _dialogs[rowIndex]["topMessageId"] = update["id"].toInt();
+    if (!messageOut) {
+        _dialogs[rowIndex]["unread_count"] = _dialogs[rowIndex]["unread_count"].toInt() + 1;
+        _dialogs[rowIndex]["unread_mark"] = true;
+    }
+    _dialogs[rowIndex]["folderRevision"] = -1;
     handleDialogMessage(_dialogs[rowIndex], update, sender, globalUsers(), globalChats());
     emit dataChanged(index(rowIndex), index(rowIndex));
+    notifyFoldersUnread();
 
     prepareNotification(_dialogs[rowIndex]);
     scheduleCacheSave();
@@ -1116,8 +1301,14 @@ void DialogsModel::gotUpdate(TgObject update, TgLongVariant messageId, TgList us
         message["out"] = messageOut;
 
         _dialogs[rowIndex]["topMessageId"] = message["id"].toInt();
+        if (!messageOut) {
+            _dialogs[rowIndex]["unread_count"] = _dialogs[rowIndex]["unread_count"].toInt() + 1;
+            _dialogs[rowIndex]["unread_mark"] = true;
+        }
+        _dialogs[rowIndex]["folderRevision"] = -1;
         handleDialogMessage(_dialogs[rowIndex], message, sender, globalUsers(), globalChats());
         emit dataChanged(index(rowIndex), index(rowIndex));
+        notifyFoldersUnread();
 
         prepareNotification(_dialogs[rowIndex]);
         scheduleCacheSave();
@@ -1185,6 +1376,101 @@ void DialogsModel::gotUpdate(TgObject update, TgLongVariant messageId, TgList us
                     return;
                 }
             }
+        }
+        break;
+    }
+    case TLType::UpdateReadHistoryInbox:
+    case TLType::UpdateReadHistoryOutbox:
+    {
+        const TgObject peer = update["peer"].toMap();
+        qint32 rowIndex = -1;
+        for (qint32 i = 0; i < _dialogs.size(); ++i) {
+            if (samePeer(_dialogs[i]["peer"].toMap(), peer)) {
+                rowIndex = i;
+                break;
+            }
+        }
+        if (rowIndex < 0)
+            break;
+        if (ID(update) == TLType::UpdateReadHistoryOutbox) {
+            _dialogs[rowIndex]["read_outbox_max_id"] = update["max_id"].toInt();
+            break;
+        }
+        TgObject &dialog = _dialogs[rowIndex];
+        const int stillUnread = update["still_unread_count"].toInt();
+        const bool wasUnread = isUnread(rowIndex);
+        dialog["read_inbox_max_id"] = update["max_id"].toInt();
+        dialog["unread_count"] = stillUnread;
+        if (stillUnread == 0) {
+            dialog["unread_mentions_count"] = 0;
+            dialog["unread_reactions_count"] = 0;
+            dialog["unread_poll_votes_count"] = 0;
+        }
+        dialog["folderRevision"] = -1;
+        emit dataChanged(index(rowIndex), index(rowIndex));
+        if (wasUnread != isUnread(rowIndex)) {
+            notifyFoldersUnread();
+            scheduleCacheSave();
+        }
+        break;
+    }
+    case TLType::UpdateReadChannelInbox:
+    case TLType::UpdateReadChannelOutbox:
+    {
+        const qint64 channelId = update["channel_id"].toLongLong();
+        qint32 rowIndex = -1;
+        for (qint32 i = 0; i < _dialogs.size(); ++i) {
+            const TgObject peer = _dialogs[i]["peer"].toMap();
+            if (TgClient::isChannel(peer) && TgClient::getPeerId(peer) == channelId) {
+                rowIndex = i;
+                break;
+            }
+        }
+        if (rowIndex < 0)
+            break;
+        TgObject &dialog = _dialogs[rowIndex];
+        if (ID(update) == TLType::UpdateReadChannelOutbox) {
+            dialog["read_outbox_max_id"] = update["max_id"].toInt();
+            break;
+        }
+        const int stillUnread = update["still_unread_count"].toInt();
+        const bool wasUnread = isUnread(rowIndex);
+        dialog["read_inbox_max_id"] = update["max_id"].toInt();
+        dialog["unread_count"] = stillUnread;
+        if (stillUnread == 0) {
+            dialog["unread_mentions_count"] = 0;
+            dialog["unread_reactions_count"] = 0;
+            dialog["unread_poll_votes_count"] = 0;
+        }
+        dialog["folderRevision"] = -1;
+        emit dataChanged(index(rowIndex), index(rowIndex));
+        if (wasUnread != isUnread(rowIndex)) {
+            notifyFoldersUnread();
+            scheduleCacheSave();
+        }
+        break;
+    }
+    case TLType::UpdateDialogUnreadMark:
+    {
+        TgObject dialogPeer = update["peer"].toMap();
+        TgObject peer = dialogPeer["peer"].toMap();
+        if (ID(peer) == 0)
+            peer = dialogPeer;
+        qint32 rowIndex = -1;
+        for (qint32 i = 0; i < _dialogs.size(); ++i) {
+            if (samePeer(_dialogs[i]["peer"].toMap(), peer)) {
+                rowIndex = i;
+                break;
+            }
+        }
+        if (rowIndex < 0)
+            break;
+        const bool wasUnread = isUnread(rowIndex);
+        _dialogs[rowIndex]["unread_mark"] = update["unread"].toBool();
+        emit dataChanged(index(rowIndex), index(rowIndex));
+        if (wasUnread != isUnread(rowIndex)) {
+            notifyFoldersUnread();
+            scheduleCacheSave();
         }
         break;
     }

@@ -29,6 +29,7 @@ void FoldersModel::resetState()
     if (!_folders.isEmpty()) {
         beginRemoveRows(QModelIndex(), 0, _folders.size() - 1);
         _folders.clear();
+        _unreadCounts.clear();
         endRemoveRows();
         ++_revision;
     emit revisionChanged();
@@ -79,6 +80,7 @@ void FoldersModel::seedDefaultFolder()
     TgObject row = createRow(filter);
     beginInsertRows(QModelIndex(), 0, 0);
     _folders.append(row);
+    _unreadCounts.append(0);
     endInsertRows();
     emit countChanged();
     ++_revision;
@@ -106,8 +108,10 @@ void FoldersModel::loadCache(qint64 userId)
     if (cachedFolders.isEmpty())
         return;
     beginInsertRows(QModelIndex(), 0, cachedFolders.size() - 1);
-    for (qint32 i = 0; i < cachedFolders.size(); ++i)
+    for (qint32 i = 0; i < cachedFolders.size(); ++i) {
         _folders.append(cachedFolders[i].toMap());
+        _unreadCounts.append(0);
+    }
     endInsertRows();
     emit countChanged();
     ++_revision;
@@ -151,6 +155,7 @@ QHash<int, QByteArray> FoldersModel::roleNames() const
     roles[TitleRole] = "title";
     roles[IconRole] = "icon";
     roles[FolderIndexRole] = "folderIndex";
+    roles[UnreadCountRole] = "unreadCount";
 
     return roles;
 }
@@ -173,6 +178,7 @@ void FoldersModel::setClient(QObject *client)
     connect(_client, SIGNAL(authorized(TgLongVariant)), this, SLOT(authorized(TgLongVariant)));
     connect(_client, SIGNAL(vectorDialogFilterResponse(TgVector,TgLongVariant)), this, SLOT(messagesGetDialogFiltersResponse(TgVector,TgLongVariant)));
     connect(_client, SIGNAL(disconnected(bool)), this, SLOT(handleDisconnected()));
+    connect(_client, SIGNAL(gotUpdate(TgObject,TgLongVariant,TgList,TgList,qint32,qint32,qint32)), this, SLOT(handleUpdate(TgObject,TgLongVariant,TgList,TgList,qint32,qint32,qint32)));
 
     const qint64 savedUserId = _client->getUserId().toLongLong();
     if (savedUserId != 0) {
@@ -196,9 +202,10 @@ int FoldersModel::rowCount(const QModelIndex &parent) const
 
 QVariant FoldersModel::data(const QModelIndex &index, int role) const
 {
-    if (role == FolderIndexRole) {
+    if (role == FolderIndexRole)
         return index.row();
-    }
+    if (role == UnreadCountRole)
+        return _unreadCounts.value(index.row(), 0);
 
     return _folders[index.row()][roleNames()[role]];
 }
@@ -224,6 +231,27 @@ void FoldersModel::handleDisconnected()
 
     _requestId = 0;
     setLoading(false);
+}
+
+void FoldersModel::handleUpdate(TgObject update, TgLongVariant messageId, TgList users, TgList chats, qint32 date, qint32 seq, qint32 seqStart)
+{
+    Q_UNUSED(messageId);
+    Q_UNUSED(users);
+    Q_UNUSED(chats);
+    Q_UNUSED(date);
+    Q_UNUSED(seq);
+    Q_UNUSED(seqStart);
+
+    const int updateId = update["_"].toInt();
+    if (updateId != TLType::UpdateDialogFilter
+            && updateId != TLType::UpdateDialogFilterOrder
+            && updateId != TLType::UpdateDialogFilters) {
+        return;
+    }
+
+    QMutexLocker lock(&_mutex);
+    if (_client && _client->isAuthorized() && !_requestId.toLongLong())
+        fetchMoreDownwards();
 }
 
 void FoldersModel::authorized(TgLongVariant userId)
@@ -321,10 +349,12 @@ void FoldersModel::messagesGetDialogFiltersResponse(TgVector data, TgLongVariant
     if (!_folders.isEmpty()) {
         beginRemoveRows(QModelIndex(), 0, _folders.size() - 1);
         _folders.clear();
+        _unreadCounts.clear();
         endRemoveRows();
     }
     beginInsertRows(QModelIndex(), 0, rows.size() - 1);
     _folders = rows;
+    _unreadCounts.fill(0, _folders.size());
     endInsertRows();
     emit countChanged();
     ++_revision;
@@ -439,23 +469,33 @@ void FoldersModel::rebuildMatchers()
     _includeSets.clear();
     _excludeSets.clear();
     _compiledFilters.clear();
+    _pinnedRanks.clear();
     _includeSets.reserve(_folders.size());
     _excludeSets.reserve(_folders.size());
     _compiledFilters.reserve(_folders.size());
+    _pinnedRanks.reserve(_folders.size());
 
     for (qint32 i = 0; i < _folders.size(); ++i) {
         const TgObject filter = _folders.at(i);
         _compiledFilters.append(filter);
         QSet<quint64> includeSet;
         QSet<quint64> excludeSet;
+        QHash<quint64, qint32> pinned;
         const TgList includePeers = filter["include_peers"].toList();
         for (qint32 j = 0; j < includePeers.size(); ++j)
             includeSet.insert(folderPeerKey(includePeers.at(j).toMap()));
         const TgList excludePeers = filter["exclude_peers"].toList();
         for (qint32 j = 0; j < excludePeers.size(); ++j)
             excludeSet.insert(folderPeerKey(excludePeers.at(j).toMap()));
+        const TgList pinnedPeers = filter["pinned_peers"].toList();
+        for (qint32 j = 0; j < pinnedPeers.size(); ++j) {
+            const quint64 key = folderPeerKey(pinnedPeers.at(j).toMap());
+            if (!pinned.contains(key))
+                pinned.insert(key, j);
+        }
         _includeSets.append(includeSet);
         _excludeSets.append(excludeSet);
+        _pinnedRanks.append(pinned);
     }
     _matcherRevision = _revision;
 }
@@ -476,6 +516,8 @@ bool FoldersModel::matchesFilterIndex(qint32 folderIndex, TgObject peer)
         return true;
 
     const quint64 key = folderPeerKey(peer);
+    if (_pinnedRanks.at(folderIndex).contains(key))
+        return true;
     if (_includeSets.at(folderIndex).contains(key))
         return true;
 
@@ -521,6 +563,13 @@ bool FoldersModel::matchesFilter(TgObject filter, TgObject peer)
 {
     if (GETID(filter) == TLType::DialogFilterDefault) {
         return true;
+    }
+
+    const TgList pinnedPeers = filter["pinned_peers"].toList();
+    for (qint32 i = 0; i < pinnedPeers.size(); ++i) {
+        if (TgClient::peersEqual(peer, pinnedPeers[i].toMap())) {
+            return true;
+        }
     }
 
     TgList includePeers = filter["include_peers"].toList();
@@ -578,6 +627,35 @@ bool FoldersModel::matchesFilter(TgObject filter, TgObject peer)
     }
 
     return false;
+}
+
+qint32 FoldersModel::pinnedRank(qint32 folderIndex, TgObject peer)
+{
+    QMutexLocker lock(&_mutex);
+
+    if (folderIndex < 0 || folderIndex >= _folders.size())
+        return -1;
+    if (_matcherRevision != _revision || _compiledFilters.size() != _folders.size())
+        rebuildMatchers();
+    if (folderIndex >= _pinnedRanks.size())
+        return -1;
+
+    return _pinnedRanks.at(folderIndex).value(folderPeerKey(peer), -1);
+}
+
+void FoldersModel::setUnreadCounts(const QVector<int> &counts)
+{
+    QMutexLocker lock(&_mutex);
+
+    if (_unreadCounts.size() != _folders.size())
+        _unreadCounts.resize(_folders.size());
+    for (qint32 i = 0; i < _folders.size(); ++i) {
+        const int count = counts.value(i, 0);
+        if (_unreadCounts.at(i) == count)
+            continue;
+        _unreadCounts[i] = count;
+        emit dataChanged(index(i), index(i), QVector<int>() << UnreadCountRole);
+    }
 }
 
 void FoldersModel::refresh()

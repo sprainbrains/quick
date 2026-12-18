@@ -66,7 +66,10 @@ private:
         TooltipRole,
         PeerBytesRole,
         MessageSenderNameRole,
-        MessageSenderColorRole
+        MessageSenderColorRole,
+        UnreadCountRole,
+        UnreadMarkRole,
+        PinnedRole
     };
 
 public:
@@ -74,6 +77,7 @@ public:
     void resetState();
 
     QHash<int, QByteArray> roleNames() const;
+    static QHash<int, QByteArray> dialogRoleNames();
 
     void setClient(QObject *client);
     QObject* client() const;
@@ -86,6 +90,18 @@ public:
 
     int count() const;
     bool loading() const;
+    bool isUnread(qint32 row) const;
+    qint32 unreadCount(qint32 row) const;
+    qint32 pinnedRank(qint32 row, qint32 folderIndex) const;
+    Q_INVOKABLE void markPeerRead(const QVariant &peerBytes);
+    void notifyFoldersUnread();
+    QVector<int> unreadCountsByFolder();
+    Q_INVOKABLE QList<int> pinnedOrder(qint32 folderIndex) const;
+    bool isDefaultFolder(qint32 folderIndex) const;
+    qint32 folderPinnedRank(qint32 row, qint32 folderIndex) const;
+    bool isFolderPinned(qint32 row, qint32 folderIndex) const;
+    static int pinnedRoleId();
+    void emitStatusChanged();
 
     int rowCount(const QModelIndex& parent = QModelIndex()) const;
     QVariant data(const QModelIndex& index, int role = Qt::DisplayRole) const;
@@ -107,6 +123,7 @@ signals:
     void sendNotification(qint64 peerId, QString peerName, QString senderName, QString text, bool silent);
     void countChanged();
     void loadingChanged();
+    void statusChanged();
 
 public slots:
     void authorized(TgLongVariant userId);
