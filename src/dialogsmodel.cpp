@@ -6,6 +6,82 @@
 #include <QDateTime>
 #include "messageutil.h"
 
+static void mergeGlobalPeers(TgList &target, const TgList &source)
+{
+    for (qint32 i = 0; i < source.size(); ++i) {
+        const TgObject peer = source[i].toMap();
+        bool found = false;
+        for (qint32 j = 0; j < target.size(); ++j) {
+            const TgObject existing = target[j].toMap();
+            if (TgClient::commonPeerType(existing) == TgClient::commonPeerType(peer)
+                    && TgClient::getPeerId(existing) == TgClient::getPeerId(peer)) {
+                target[j] = peer;
+                found = true;
+                break;
+            }
+        }
+        if (!found)
+            target.append(peer);
+    }
+}
+
+static TgObject findGlobalPeer(const TgObject &peer)
+{
+    for (qint32 i = 0; i < globalUsers().size(); ++i) {
+        const TgObject candidate = globalUsers()[i].toMap();
+        if (TgClient::peersEqual(candidate, peer))
+            return candidate;
+    }
+    for (qint32 i = 0; i < globalChats().size(); ++i) {
+        const TgObject candidate = globalChats()[i].toMap();
+        if (TgClient::peersEqual(candidate, peer))
+            return candidate;
+    }
+    return TgObject();
+}
+
+static TgObject findGlobalPeerById(qint64 peerId)
+{
+    for (qint32 i = 0; i < globalUsers().size(); ++i) {
+        const TgObject candidate = globalUsers()[i].toMap();
+        if (TgClient::getPeerId(candidate) == peerId)
+            return candidate;
+    }
+    for (qint32 i = 0; i < globalChats().size(); ++i) {
+        const TgObject candidate = globalChats()[i].toMap();
+        if (TgClient::getPeerId(candidate) == peerId)
+            return candidate;
+    }
+    return TgObject();
+}
+
+static TgObject findPeerForMessage(TgObject message, TgObject fallbackPeer)
+{
+    TgObject fromId = message["from_id"].toMap();
+    TgObject sender = findGlobalPeer(fromId);
+    if (ID(sender) == 0 && ID(fromId) != 0 && TgClient::peersEqual(fromId, fallbackPeer))
+        sender = fallbackPeer;
+    if (ID(sender) == 0 && ID(fromId) == 0)
+        sender = fallbackPeer;
+    return sender;
+}
+
+static TgObject makePeerFromSender(const TgObject &sender)
+{
+    TgObject fromId;
+    if (TgClient::isChannel(sender)) {
+        ID_PROPERTY(fromId) = TLType::PeerChannel;
+        fromId["channel_id"] = TgClient::getPeerId(sender);
+    } else if (TgClient::isChat(sender)) {
+        ID_PROPERTY(fromId) = TLType::PeerChat;
+        fromId["chat_id"] = TgClient::getPeerId(sender);
+    } else if (TgClient::isUser(sender)) {
+        ID_PROPERTY(fromId) = TLType::PeerUser;
+        fromId["user_id"] = TgClient::getPeerId(sender);
+    }
+    return fromId;
+}
+
 //TODO archived chats
 
 DialogsModel::DialogsModel(QObject *parent)
@@ -122,6 +198,7 @@ void DialogsModel::setClient(QObject *client)
     connect(_client, SIGNAL(authorized(TgLongVariant)), this, SLOT(authorized(TgLongVariant)));
     connect(_client, SIGNAL(messagesDialogsResponse(TgObject,TgLongVariant)), this, SLOT(messagesGetDialogsResponse(TgObject,TgLongVariant)));
     connect(_client, SIGNAL(gotUpdate(TgObject,TgLongVariant,TgList,TgList,qint32,qint32,qint32)), this, SLOT(gotUpdate(TgObject,TgLongVariant,TgList,TgList,qint32,qint32,qint32)));
+    connect(_client, SIGNAL(gotMessageUpdate(TgObject,TgLongVariant)), this, SLOT(gotMessageUpdate(TgObject,TgLongVariant)));
 }
 
 QObject* DialogsModel::client() const
@@ -210,8 +287,8 @@ void DialogsModel::messagesGetDialogsResponse(TgObject data, TgLongVariant messa
     TgList usersList = data["users"].toList();
     TgList chatsList = data["chats"].toList();
 
-    globalUsers().append(usersList);
-    globalChats().append(chatsList);
+    mergeGlobalPeers(globalUsers(), usersList);
+    mergeGlobalPeers(globalChats(), chatsList);
 
     if (dialogsList.isEmpty()) {
         _offsets = TgObject();
@@ -310,9 +387,7 @@ void DialogsModel::handleDialogMessage(TgObject &row, TgObject message, TgObject
     row["messageOut"] = message["out"].toBool();
 
     if (message["out"].toBool()) {
-        if (ID(message["action"].toMap()) != 0) {
-            messageSenderName = tr("You");
-        }
+        messageSenderName = tr("You");
     } else if (TgClient::isUser(messageSender)) {
         messageSenderName = messageSender["first_name"].toString();
     } else {
@@ -353,6 +428,7 @@ TgObject DialogsModel::createRow(TgObject dialog, TgObject peer, TgObject messag
     row["peer"] = peer;
     row["pinned"] = dialog["pinned"].toBool();
     row["silent"] = dialog["notify_settings"].toMap()["silent"].toBool();
+    row["topMessageId"] = dialog["top_message"].toInt();
 
     TgObject inputPeer = peer;
     inputPeer.unite(dialog);
@@ -434,34 +510,40 @@ void DialogsModel::gotMessageUpdate(TgObject update, TgLongVariant messageId)
 {
     QMutexLocker lock(&_mutex);
 
-    if (!_offsets.isEmpty()) {
+    if (!_client)
         return;
-    }
 
     TgObject peerId;
     TgObject fromId;
-    qint64 fromIdNumeric;
+    qint64 fromIdNumeric = 0;
+    bool messageOut = update["out"].toBool();
 
-    //TODO this should be handled by singleton object with data from DB
-    if (ID(update) == TLType::UpdateShortSentMessage) { //TODO what if we don't know about message?
-        if (ID(update["peer_id"].toMap()) == 0) {
+    switch (ID(update)) {
+    case TLType::UpdateShortSentMessage:
+    {
+        // Synthetic update from MessagesModel for our outgoing message.
+        if (ID(update["peer_id"].toMap()) == 0)
             return;
-        }
-
         peerId = update["peer_id"].toMap();
-
         fromIdNumeric = _client->getUserId().toLongLong();
-    } else if (update["user_id"].toLongLong()) {
+        messageOut = true;
+        break;
+    }
+    case TLType::UpdateShortMessage:
+    {
         ID_PROPERTY(peerId) = TLType::PeerUser;
         peerId["user_id"] = update["user_id"];
-
-        fromIdNumeric = update["out"].toBool() ? _client->getUserId().toLongLong() : update["user_id"].toLongLong();
-    } else if (update["chat_id"].toLongLong()) {
+        fromIdNumeric = messageOut ? _client->getUserId().toLongLong() : update["user_id"].toLongLong();
+        break;
+    }
+    case TLType::UpdateShortChatMessage:
+    {
         ID_PROPERTY(peerId) = TLType::PeerChat;
         peerId["chat_id"] = update["chat_id"];
-
         fromIdNumeric = update["from_id"].toLongLong();
-    } else {
+        break;
+    }
+    default:
         return;
     }
 
@@ -474,39 +556,21 @@ void DialogsModel::gotMessageUpdate(TgObject update, TgLongVariant messageId)
     }
 
     if (rowIndex == -1) {
+        if (_offsets.isEmpty())
+            refresh();
         return;
     }
 
-    TgObject sender;
-    for (qint32 j = 0; j < globalUsers().size(); ++j) {
-        TgObject peer = globalUsers()[j].toMap();
-        if (TgClient::getPeerId(peer) == fromIdNumeric) {
-            sender = peer;
-            break;
-        }
-    }
-    if (ID(sender) == 0) for (qint32 j = 0; j < globalChats().size(); ++j) {
-        TgObject peer = globalChats()[j].toMap();
-        if (TgClient::getPeerId(peer) == fromIdNumeric) {
-            sender = peer;
-            break;
-        }
-    }
-
-    if (TgClient::isChannel(sender)) {
-        ID_PROPERTY(fromId) = TLType::PeerChannel;
-        fromId["channel_id"] = TgClient::getPeerId(sender);
-    } else if (TgClient::isChat(sender)) {
-        ID_PROPERTY(fromId) = TLType::PeerChat;
-        fromId["chat_id"] = TgClient::getPeerId(sender);
-    } else if (TgClient::isUser(sender)) {
-        ID_PROPERTY(fromId) = TLType::PeerUser;
-        fromId["user_id"] = TgClient::getPeerId(sender);
-    }
+    TgObject sender = findGlobalPeerById(fromIdNumeric);
+    if (ID(sender) == 0 && ID(peerId) == TLType::PeerUser && !messageOut)
+        sender = _dialogs[rowIndex]["peer"].toMap();
+    fromId = makePeerFromSender(sender);
 
     update["peer_id"] = peerId;
     update["from_id"] = fromId;
+    update["out"] = messageOut;
 
+    _dialogs[rowIndex]["topMessageId"] = update["id"].toInt();
     handleDialogMessage(_dialogs[rowIndex], update, sender, globalUsers(), globalChats());
     emit dataChanged(index(rowIndex), index(rowIndex));
 
@@ -526,18 +590,16 @@ void DialogsModel::gotUpdate(TgObject update, TgLongVariant messageId, TgList us
 {
     QMutexLocker lock(&_mutex);
 
-    //We should avoid duplicates. (implement DB)
-//    _globalUsers.append(users);
-//    _globalChats.append(chats);
+    if (!_client)
+        return;
+
+    mergeGlobalPeers(globalUsers(), users);
+    mergeGlobalPeers(globalChats(), chats);
 
     switch (ID(update)) {
     case TLType::UpdateNewMessage:
     case TLType::UpdateNewChannelMessage:
     {
-        if (!_offsets.isEmpty()) {
-            return;
-        }
-
         TgObject message = update["message"].toMap();
 
         qint32 rowIndex = -1;
@@ -549,34 +611,24 @@ void DialogsModel::gotUpdate(TgObject update, TgLongVariant messageId, TgList us
         }
 
         if (rowIndex == -1) {
+            if (_offsets.isEmpty())
+                refresh();
             return;
         }
 
-        TgObject fromId = message["from_id"].toMap();
-        TgObject sender;
-        if (TgClient::isUser(fromId)) for (qint32 j = 0; j < users.size(); ++j) {
-            TgObject peer = users[j].toMap();
-            if (TgClient::peersEqual(peer, fromId)) {
-                sender = peer;
-                break;
-            }
+        TgObject sender = findPeerForMessage(message, _dialogs[rowIndex]["peer"].toMap());
+        bool messageOut = message["out"].toBool();
+        if (!messageOut) {
+            TgObject fromId = message["from_id"].toMap();
+            if (TgClient::isUser(fromId) && TgClient::getPeerId(fromId) == _client->getUserId())
+                messageOut = true;
         }
-        if (TgClient::isChat(fromId)) for (qint32 j = 0; j < chats.size(); ++j) {
-            TgObject peer = chats[j].toMap();
-            if (TgClient::peersEqual(peer, fromId)) {
-                sender = peer;
-                break;
-            }
-        }
-        if (TgClient::commonPeerType(fromId) == 0) {
-            //This means that it is a channel feed or personal messages.
-            //Authorized user is returned by API, so we don't need to put it manually.
-            sender = _dialogs[rowIndex]["peer"].toMap();
-        }
+        if (!messageOut && ID(sender) != 0 && TgClient::getPeerId(sender) == _client->getUserId())
+            messageOut = true;
+        message["out"] = messageOut;
 
-        message["out"] = TgClient::getPeerId(sender) == _client->getUserId();
-
-        handleDialogMessage(_dialogs[rowIndex], message, sender, users, chats);
+        _dialogs[rowIndex]["topMessageId"] = message["id"].toInt();
+        handleDialogMessage(_dialogs[rowIndex], message, sender, globalUsers(), globalChats());
         emit dataChanged(index(rowIndex), index(rowIndex));
 
         prepareNotification(_dialogs[rowIndex]);
@@ -590,6 +642,62 @@ void DialogsModel::gotUpdate(TgObject update, TgLongVariant messageId, TgList us
             endMoveRows();
         }
 
+        break;
+    }
+    case TLType::UpdateEditMessage:
+    case TLType::UpdateEditChannelMessage:
+    {
+        TgObject message = update["message"].toMap();
+
+        qint32 rowIndex = -1;
+        for (qint32 i = 0; i < _dialogs.size(); ++i) {
+            if (TgClient::peersEqual(_dialogs[i]["peer"].toMap(), message["peer_id"].toMap())) {
+                rowIndex = i;
+                break;
+            }
+        }
+
+        if (rowIndex == -1)
+            return;
+        if (_dialogs[rowIndex]["topMessageId"].toInt() != message["id"].toInt())
+            return;
+
+        TgObject sender = findPeerForMessage(message, _dialogs[rowIndex]["peer"].toMap());
+        message["out"] = message["out"].toBool();
+        handleDialogMessage(_dialogs[rowIndex], message, sender, globalUsers(), globalChats());
+        emit dataChanged(index(rowIndex), index(rowIndex));
+        break;
+    }
+    case TLType::UpdateDeleteMessages:
+    {
+        TgList ids = update["messages"].toList();
+        for (qint32 i = 0; i < _dialogs.size(); ++i) {
+            const int topMessageId = _dialogs[i]["topMessageId"].toInt();
+            for (qint32 j = 0; j < ids.size(); ++j) {
+                if (ids[j].toInt() == topMessageId) {
+                    refresh();
+                    return;
+                }
+            }
+        }
+        break;
+    }
+    case TLType::UpdateDeleteChannelMessages:
+    {
+        TgList ids = update["messages"].toList();
+        const qint64 channelId = update["channel_id"].toLongLong();
+        for (qint32 i = 0; i < _dialogs.size(); ++i) {
+            TgObject peer = _dialogs[i]["peer"].toMap();
+            if (!TgClient::isChannel(peer) || TgClient::getPeerId(peer) != channelId)
+                continue;
+            const int topMessageId = _dialogs[i]["topMessageId"].toInt();
+            for (qint32 j = 0; j < ids.size(); ++j) {
+                if (ids[j].toInt() == topMessageId) {
+                    refresh();
+                    return;
+                }
+            }
+        }
         break;
     }
     }
