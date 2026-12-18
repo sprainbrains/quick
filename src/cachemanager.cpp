@@ -61,6 +61,7 @@ QVariantMap CacheManager::stats() const
     int photoFiles = 0;
     const qint64 photos = directorySize(dataDir.absoluteFilePath(QStringLiteral("Kutegram_photos")), &photoFiles);
     const qint64 dialogs = fileSize(cacheDir.absoluteFilePath(QStringLiteral("dialogs.dat")));
+    const qint64 folders = fileSize(cacheDir.absoluteFilePath(QStringLiteral("folders.dat")));
     const qint64 messages = fileSize(cacheDir.absoluteFilePath(QStringLiteral("messages.dat")));
     const qint64 settings = fileSize(dataDir.absoluteFilePath(QCoreApplication::applicationName() + QStringLiteral("_cache.ini")));
 
@@ -73,7 +74,7 @@ QVariantMap CacheManager::stats() const
     result["messageCache"] = messages;
     result["settingsCache"] = settings;
     result["cacheDirectory"] = cacheDirSize;
-    result["otherCache"] = qMax<qint64>(0, cacheDirSize - dialogs - messages);
+    result["otherCache"] = qMax<qint64>(0, cacheDirSize - dialogs - folders - messages);
     result["total"] = avatars + photos + settings + cacheDirSize;
     result["totalFiles"] = avatarFiles + photoFiles + cacheFiles;
     result["avatarFiles"] = avatarFiles;

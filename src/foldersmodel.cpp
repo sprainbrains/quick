@@ -2,6 +2,11 @@
 
 #include "tlschema.h"
 #include <QMutexLocker>
+#include <QDir>
+#include <QFile>
+#include <QDataStream>
+#include <QSaveFile>
+#include <QStandardPaths>
 
 FoldersModel::FoldersModel(QObject *parent)
     : QAbstractListModel(parent)
@@ -10,6 +15,7 @@ FoldersModel::FoldersModel(QObject *parent)
     , _client(0)
     , _userId(0)
     , _requestId(0)
+    , _loading(false)
 {
 #if QT_VERSION < 0x050000
     setRoleNames(roleNames());
@@ -26,6 +32,100 @@ void FoldersModel::resetState()
     }
 
     _requestId = 0;
+    setLoading(false);
+    emit countChanged();
+}
+
+void FoldersModel::setLoading(bool loading)
+{
+    if (_loading == loading)
+        return;
+    _loading = loading;
+    emit loadingChanged();
+}
+
+int FoldersModel::count() const
+{
+    return _folders.size();
+}
+
+bool FoldersModel::loading() const
+{
+    return _loading;
+}
+
+QString FoldersModel::cacheFilePath() const
+{
+    const QString dirPath = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
+    QDir().mkpath(dirPath);
+    return QDir(dirPath).absoluteFilePath(QStringLiteral("folders.dat"));
+}
+
+void FoldersModel::seedDefaultFolder()
+{
+    if (!_folders.isEmpty())
+        return;
+    TgObject filter;
+    ID_PROPERTY(filter) = TLType::DialogFilterDefault;
+    TgObject row = createRow(filter);
+    beginInsertRows(QModelIndex(), 0, 0);
+    _folders.append(row);
+    endInsertRows();
+    emit countChanged();
+    emit foldersChanged(_folders);
+}
+
+void FoldersModel::loadCache(qint64 userId)
+{
+    QFile file(cacheFilePath());
+    if (!file.open(QIODevice::ReadOnly))
+        return;
+
+    QDataStream in(&file);
+    in.setVersion(QDataStream::Qt_5_6);
+    quint32 magic = 0;
+    quint32 version = 0;
+    qint64 cachedUserId = 0;
+    TgList cachedFolders;
+    in >> magic >> version >> cachedUserId >> cachedFolders;
+    file.close();
+    if (magic != 0x4b47464c || version != 1 || cachedUserId != userId || in.status() != QDataStream::Ok)
+        return;
+
+    if (cachedFolders.isEmpty())
+        return;
+    beginInsertRows(QModelIndex(), 0, cachedFolders.size() - 1);
+    for (qint32 i = 0; i < cachedFolders.size(); ++i)
+        _folders.append(cachedFolders[i].toMap());
+    endInsertRows();
+    emit countChanged();
+    emit foldersChanged(_folders);
+}
+
+void FoldersModel::saveCache()
+{
+    if (_folders.isEmpty() || !_userId.toLongLong())
+        return;
+
+    QSaveFile file(cacheFilePath());
+    if (!file.open(QIODevice::WriteOnly))
+        return;
+    QDataStream out(&file);
+    out.setVersion(QDataStream::Qt_5_6);
+    TgList rows;
+    for (qint32 i = 0; i < _folders.size(); ++i)
+        rows.append(_folders[i]);
+    out << (quint32) 0x4b47464c << (quint32) 1 << _userId.toLongLong() << rows;
+    if (out.status() != QDataStream::Ok) {
+        file.cancelWriting();
+        return;
+    }
+    file.commit();
+}
+
+void FoldersModel::clearCache()
+{
+    QFile::remove(cacheFilePath());
 }
 
 QHash<int, QByteArray> FoldersModel::roleNames() const
@@ -90,6 +190,9 @@ void FoldersModel::fetchMoreDownwards()
 {
     QMutexLocker lock(&_mutex);
 
+    if (!_client || !_client->isAuthorized())
+        return;
+    setLoading(true);
     _requestId = _client->messagesGetDialogFilters();
 }
 
@@ -98,6 +201,7 @@ void FoldersModel::handleDisconnected()
     QMutexLocker lock(&_mutex);
 
     _requestId = 0;
+    setLoading(false);
 }
 
 void FoldersModel::authorized(TgLongVariant userId)
@@ -107,8 +211,15 @@ void FoldersModel::authorized(TgLongVariant userId)
     if (_userId != userId) {
         resetState();
         _userId = userId;
-        fetchMoreDownwards();
-    } else if (_userId.toLongLong() != 0 && _folders.isEmpty() && !_requestId.toLongLong()) {
+        if (userId.toLongLong() != 0) {
+            loadCache(userId.toLongLong());
+            if (_folders.isEmpty())
+                seedDefaultFolder();
+            fetchMoreDownwards();
+        }
+    } else if (_userId.toLongLong() != 0 && !_requestId.toLongLong()) {
+        if (_folders.isEmpty())
+            seedDefaultFolder();
         fetchMoreDownwards();
     }
 }
@@ -122,22 +233,34 @@ void FoldersModel::messagesGetDialogFiltersResponse(TgVector data, TgLongVariant
     }
 
     _requestId = 0;
-
-    if (data.isEmpty()) {
-        return;
-    }
+    setLoading(false);
 
     QList<TgObject> rows;
     rows.reserve(data.size());
-
+    bool hasDefault = false;
     for (qint32 i = 0; i < data.size(); ++i) {
-        rows.append(createRow(data[i].toMap()));
+        TgObject row = createRow(data[i].toMap());
+        if (GETID(row) == TLType::DialogFilterDefault)
+            hasDefault = true;
+        rows.append(row);
+    }
+    if (!hasDefault) {
+        TgObject filter;
+        ID_PROPERTY(filter) = TLType::DialogFilterDefault;
+        rows.prepend(createRow(filter));
     }
 
-    beginInsertRows(QModelIndex(), _folders.size(), _folders.size() + rows.size() - 1);
-    _folders.append(rows);
+    if (!_folders.isEmpty()) {
+        beginRemoveRows(QModelIndex(), 0, _folders.size() - 1);
+        _folders.clear();
+        endRemoveRows();
+    }
+    beginInsertRows(QModelIndex(), 0, rows.size() - 1);
+    _folders = rows;
     endInsertRows();
+    emit countChanged();
     emit foldersChanged(_folders);
+    saveCache();
 }
 
 #define ICON(key, image) map[key] = image;

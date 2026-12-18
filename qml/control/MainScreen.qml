@@ -9,12 +9,13 @@ Item {
     id: mainScreen
     state: "MENU"
 
-    property bool dialogsLoading: dialogsModel.count === 0 && dialogsModel.loading
+    property bool dialogsLoading: (dialogsModel.count === 0 && dialogsModel.loading) || (foldersModel.count === 0 && foldersModel.loading)
 
     signal proxyLinkRequested(string link)
 
     function clearCache() {
         dialogsModel.clearCache();
+        foldersModel.clearCache();
     }
 
     states: [

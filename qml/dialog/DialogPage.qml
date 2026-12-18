@@ -61,7 +61,7 @@ Rectangle {
     DialogSkeleton {
         id: loadingSkeleton
         anchors.fill: parent
-        visible: dialogsModel.count === 0 && dialogsModel.loading
+        visible: (dialogsModel.count === 0 && dialogsModel.loading) || (foldersModel.count === 0 && foldersModel.loading)
         z: 2
     }
 }

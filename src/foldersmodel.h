@@ -10,6 +10,8 @@ class FoldersModel : public QAbstractListModel
 {
     Q_OBJECT
     Q_PROPERTY(QObject* client READ client WRITE setClient)
+    Q_PROPERTY(int count READ count NOTIFY countChanged)
+    Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
 
 private:
     QMutex _mutex;
@@ -19,12 +21,19 @@ private:
     TgLongVariant _userId;
 
     TgLongVariant _requestId;
+    bool _loading;
 
     enum FolderRoles {
         TitleRole = Qt::UserRole + 1,
         IconRole,
         FolderIndexRole
     };
+
+    void setLoading(bool loading);
+    QString cacheFilePath() const;
+    void loadCache(qint64 userId);
+    void saveCache();
+    void seedDefaultFolder();
 
 public:
     explicit FoldersModel(QObject *parent = 0);
@@ -35,6 +44,9 @@ public:
     void setClient(QObject *client);
     QObject* client() const;
 
+    int count() const;
+    bool loading() const;
+
     int rowCount(const QModelIndex& parent = QModelIndex()) const;
     QVariant data(const QModelIndex& index, int role = Qt::DisplayRole) const;
 
@@ -43,11 +55,14 @@ public:
 
 signals:
     void foldersChanged(QList<TgObject> folders);
+    void countChanged();
+    void loadingChanged();
 
 public slots:
     void authorized(TgLongVariant userId);
     void messagesGetDialogFiltersResponse(TgVector data, TgLongVariant messageId);
     void handleDisconnected();
+    Q_INVOKABLE void clearCache();
 
     void refresh();
 
