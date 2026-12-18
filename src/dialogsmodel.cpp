@@ -969,7 +969,7 @@ bool DialogsModel::folderContains(qint32 row, qint32 folderIndex)
     if (!_folders || folderIndex < 0)
         return true;
 
-    const QList<TgObject> folders = _folders->folders();
+    const QList<TgObject> &folders = _folders->foldersRef();
     if (folderIndex >= folders.size())
         return true;
 

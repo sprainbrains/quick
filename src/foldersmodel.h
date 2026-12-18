@@ -61,6 +61,7 @@ public:
 
     TgObject createRow(TgObject filter);
     QList<TgObject> folders();
+    const QList<TgObject> &foldersRef() const;
 
 signals:
     void foldersChanged(QList<TgObject> folders);

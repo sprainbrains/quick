@@ -37,6 +37,12 @@ Rectangle {
             property int folderPosition: index
             property int folderIdx: folderIndex
             property int foldersRevision: foldersModel.revision
+            property bool currentFolder: index === folderSlide.currentIndex
+
+            onCurrentFolderChanged: {
+                if (currentFolder)
+                    positionViewAtBeginning()
+            }
 
             DialogFolderModel {
                 id: folderDialogs

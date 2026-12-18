@@ -272,6 +272,52 @@ void FoldersModel::messagesGetDialogFiltersResponse(TgVector data, TgLongVariant
         rows.prepend(createRow(filter));
     }
 
+    if (_folders == rows) {
+        saveCache();
+        return;
+    }
+
+    // When the server returns the same folders in the same order, update the
+    // rows in place instead of removing and inserting the whole model. A full
+    // reset destroys the horizontal folder list delegates and with them the
+    // scroll position of the currently open chat list.
+    bool sameLayout = _folders.size() == rows.size();
+    if (sameLayout) {
+        for (qint32 i = 0; i < rows.size(); ++i) {
+            if (GETID(_folders.at(i)) != GETID(rows.at(i))) {
+                sameLayout = false;
+                break;
+            }
+        }
+    }
+
+    if (sameLayout) {
+        bool definitionsChanged = false;
+        for (qint32 i = 0; i < rows.size(); ++i) {
+            if (_folders.at(i) == rows.at(i))
+                continue;
+
+            TgObject oldDef = _folders.at(i);
+            TgObject newDef = rows.at(i);
+            oldDef.remove(QStringLiteral("title"));
+            oldDef.remove(QStringLiteral("icon"));
+            newDef.remove(QStringLiteral("title"));
+            newDef.remove(QStringLiteral("icon"));
+            if (oldDef != newDef)
+                definitionsChanged = true;
+
+            _folders[i] = rows.at(i);
+            emit dataChanged(index(i), index(i));
+        }
+        if (definitionsChanged) {
+            ++_revision;
+            emit revisionChanged();
+            emit foldersChanged(_folders);
+        }
+        saveCache();
+        return;
+    }
+
     if (!_folders.isEmpty()) {
         beginRemoveRows(QModelIndex(), 0, _folders.size() - 1);
         _folders.clear();
@@ -541,6 +587,11 @@ void FoldersModel::refresh()
 }
 
 QList<TgObject> FoldersModel::folders()
+{
+    return _folders;
+}
+
+const QList<TgObject> &FoldersModel::foldersRef() const
 {
     return _folders;
 }
