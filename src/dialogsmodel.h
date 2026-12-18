@@ -6,6 +6,9 @@
 #include <QMutex>
 #include <QTimer>
 #include <QSet>
+#include <QSharedPointer>
+#include <QAtomicInt>
+#include <QThreadPool>
 #include "tgclient.h"
 #include "avatardownloader.h"
 #include "foldersmodel.h"
@@ -48,6 +51,9 @@ private:
     bool _cacheLoaded;
     bool _cacheComplete;
     bool _loading;
+    bool _cacheSavePending;
+    QSharedPointer<QAtomicInt> _cacheGeneration;
+    QThreadPool *_savePool;
     void setLoading(bool loading);
 
     enum DialogRoles {
@@ -121,6 +127,7 @@ public slots:
 
     void foldersChanged(QList<TgObject> folders);
     bool inFolder(qint32 index, qint32 folderIndex);
+    bool folderContains(qint32 row, qint32 folderIndex);
 
     void gotUpdate(TgObject update, TgLongVariant messageId, TgList users, TgList chats, qint32 date, qint32 seq, qint32 seqStart);
     void gotMessageUpdate(TgObject update, TgLongVariant messageId);

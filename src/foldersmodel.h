@@ -12,6 +12,7 @@ class FoldersModel : public QAbstractListModel
     Q_PROPERTY(QObject* client READ client WRITE setClient)
     Q_PROPERTY(int count READ count NOTIFY countChanged)
     Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
+    Q_PROPERTY(int revision READ revision NOTIFY revisionChanged)
 
 private:
     QMutex _mutex;
@@ -22,6 +23,7 @@ private:
 
     TgLongVariant _requestId;
     bool _loading;
+    int _revision;
 
     enum FolderRoles {
         TitleRole = Qt::UserRole + 1,
@@ -46,6 +48,7 @@ public:
 
     int count() const;
     bool loading() const;
+    int revision() const;
 
     int rowCount(const QModelIndex& parent = QModelIndex()) const;
     QVariant data(const QModelIndex& index, int role = Qt::DisplayRole) const;
@@ -57,6 +60,7 @@ signals:
     void foldersChanged(QList<TgObject> folders);
     void countChanged();
     void loadingChanged();
+    void revisionChanged();
 
 public slots:
     void authorized(TgLongVariant userId);

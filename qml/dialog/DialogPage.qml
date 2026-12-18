@@ -12,7 +12,7 @@ Rectangle {
         clip: true
 
         model: foldersModel
-        cacheBuffer: width * 5
+        cacheBuffer: width
 
         boundsBehavior: Flickable.StopAtBounds
         orientation: ListView.Horizontal
@@ -30,7 +30,7 @@ Rectangle {
             id: dialogsView
             width: folderSlide.width
             height: folderSlide.height
-            cacheBuffer: pageRoot.height * 1.5
+            cacheBuffer: pageRoot.height
 
             clip: true
 
@@ -46,7 +46,7 @@ Rectangle {
 
             delegate: DialogItem {
                 width: dialogsView.width
-                visible: dialogsModel.inFolder(index, folderIndex)
+                visible: foldersModel.revision >= 0 && dialogsModel.inFolder(index, folderIndex)
                 height: visible ? 40 * kgScaling : 0
             }
         }

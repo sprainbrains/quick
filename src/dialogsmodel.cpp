@@ -8,6 +8,8 @@
 #include <QDateTime>
 #include <QDataStream>
 #include <QSaveFile>
+#include <QRunnable>
+#include <QThreadPool>
 #include <QStandardPaths>
 #include "messageutil.h"
 
@@ -80,6 +82,9 @@ DialogsModel::DialogsModel(QObject *parent)
     , _cacheLoaded(false)
     , _cacheComplete(false)
     , _loading(false)
+    , _cacheSavePending(false)
+    , _cacheGeneration(new QAtomicInt(0))
+    , _savePool(0)
 {
 #if QT_VERSION < 0x050000
     setRoleNames(roleNames());
@@ -90,6 +95,49 @@ DialogsModel::DialogsModel(QObject *parent)
     connect(&_headTimer, &QTimer::timeout, this, &DialogsModel::refreshLatestDialogsScheduled);
     _fetchTimer.setSingleShot(true);
     connect(&_fetchTimer, &QTimer::timeout, this, &DialogsModel::fetchMoreDownwardsScheduled);
+    _savePool = new QThreadPool(this);
+    _savePool->setMaxThreadCount(1);
+}
+
+namespace {
+class DialogCacheSaveTask : public QRunnable
+{
+public:
+    QString path;
+    qint64 userId;
+    bool complete;
+    QVariantMap offsets;
+    QVariantList rows;
+    QSharedPointer<QAtomicInt> generation;
+
+    void run() override
+    {
+        if (!generation || generation->loadAcquire() != 0)
+            return;
+        QVariantList compactRows;
+        compactRows.reserve(rows.size());
+        for (int i = 0; i < rows.size(); ++i) {
+            QVariantMap row = rows.at(i).toMap();
+            row.remove(QStringLiteral("folders"));
+            row.remove(QStringLiteral("peer"));
+            compactRows.append(row);
+        }
+
+        QSaveFile file(path);
+        if (!file.open(QIODevice::WriteOnly))
+            return;
+        QDataStream out(&file);
+        out.setVersion(QDataStream::Qt_5_6);
+        out << (quint32) 0x4b47444c << (quint32) 2 << userId << complete << offsets
+            << compactRows << QVariantList() << QVariantList();
+        if (out.status() != QDataStream::Ok) {
+            file.cancelWriting();
+            return;
+        }
+        if (generation->loadAcquire() == 0)
+            file.commit();
+    }
+};
 }
 
 void DialogsModel::setFolders(QObject *model)
@@ -133,25 +181,9 @@ void DialogsModel::setLoading(bool loading)
 
 void DialogsModel::foldersChanged(QList<TgObject> folders)
 {
-    QMutexLocker lock(&_mutex);
-
-    for (qint32 i = 0; i < _dialogs.size(); ++i) {
-        TgObject row = _dialogs[i];
-
-        TgList dialogFolders;
-        const TgObject peer = row["peer"].toMap();
-        for (qint32 j = 0; j < folders.size(); ++j) {
-            if (FoldersModel::matchesFilter(folders[j], peer)) {
-                dialogFolders << j;
-            }
-        }
-
-        row["folders"] = dialogFolders;
-        _dialogs[i] = row;
-        emit dataChanged(index(i), index(i));
-    }
-
-    scheduleCacheSave();
+    Q_UNUSED(folders);
+    // Folder membership is evaluated lazily and cached per dialog row when
+    // the row is shown. Recomputing every dialog here blocked the UI thread.
 }
 
 void DialogsModel::resetState()
@@ -295,23 +327,20 @@ void DialogsModel::loadCache(qint64 userId)
 
     QList<TgObject> rows;
     rows.reserve(cachedRows.size());
-    const QList<TgObject> folders = _folders ? _folders->folders() : QList<TgObject>();
     for (qint32 i = 0; i < cachedRows.size(); ++i) {
         TgObject row = cachedRows[i].toMap();
-        const TgObject peer = row["peer"].toMap();
+        TgObject peer = row["peer"].toMap();
+        if (ID(peer) == 0 && !row["peerBytes"].toByteArray().isEmpty())
+            peer = qDeserialize(row["peerBytes"].toByteArray()).toMap();
+        row["peer"] = peer;
         if (ID(peer) == 0)
             continue;
 
         row["messageText"] = row["messageText"].toString().left(256);
         row["title"] = row["title"].toString().left(128);
         row["messageSenderName"] = row["messageSenderName"].toString().left(64);
+        row["folderRevision"] = -1;
 
-        TgList dialogFolders;
-        for (qint32 j = 0; j < folders.size(); ++j) {
-            if (FoldersModel::matchesFilter(folders[j], peer))
-                dialogFolders << j;
-        }
-        row["folders"] = dialogFolders;
         if (row["avatar"].toString().isEmpty() && _avatarDownloader) {
             const QString avatarPath = _avatarDownloader->cachedAvatarPath(peer);
             if (!avatarPath.isEmpty())
@@ -346,59 +375,19 @@ void DialogsModel::loadCache(qint64 userId)
 
 void DialogsModel::saveCache()
 {
-    if (!_cacheLoaded || !_cacheUserId || _dialogs.isEmpty())
+    if (!_cacheLoaded || !_cacheUserId || _dialogs.isEmpty() || !_savePool)
         return;
 
-    TgList rows;
-    TgList users;
-    TgList chats;
-    rows.reserve(_dialogs.size());
-    for (qint32 i = 0; i < _dialogs.size(); ++i) {
-        TgObject row = _dialogs[i];
-        const TgObject peer = row["peer"].toMap();
-        if (ID(peer) == 0)
-            continue;
-
-        row.remove("folders");
-        rows.append(row);
-
-        if (TgClient::isUser(peer)) {
-            bool found = false;
-            for (qint32 j = 0; j < users.size(); ++j) {
-                if (samePeer(users[j].toMap(), peer)) {
-                    users[j] = peer;
-                    found = true;
-                    break;
-                }
-            }
-            if (!found)
-                users.append(peer);
-        } else if (TgClient::isChat(peer)) {
-            bool found = false;
-            for (qint32 j = 0; j < chats.size(); ++j) {
-                if (samePeer(chats[j].toMap(), peer)) {
-                    chats[j] = peer;
-                    found = true;
-                    break;
-                }
-            }
-            if (!found)
-                chats.append(peer);
-        }
-    }
-
-    QSaveFile file(cacheFilePath());
-    if (!file.open(QIODevice::WriteOnly))
-        return;
-
-    QDataStream out(&file);
-    out.setVersion(QDataStream::Qt_5_6);
-    out << (quint32) 0x4b47444c << (quint32) 2 << _cacheUserId << _cacheComplete << _offsets << rows << users << chats;
-    if (out.status() != QDataStream::Ok) {
-        file.cancelWriting();
-        return;
-    }
-    file.commit();
+    DialogCacheSaveTask *task = new DialogCacheSaveTask();
+    task->path = cacheFilePath();
+    task->userId = _cacheUserId;
+    task->complete = _cacheComplete;
+    task->offsets = _offsets;
+    task->rows.reserve(_dialogs.size());
+    for (qint32 i = 0; i < _dialogs.size(); ++i)
+        task->rows.append(_dialogs.at(i));
+    task->generation = _cacheGeneration;
+    _savePool->start(task);
 }
 
 void DialogsModel::scheduleCacheSave()
@@ -412,6 +401,9 @@ void DialogsModel::clearCache()
 {
     QMutexLocker lock(&_mutex);
     _saveTimer.stop();
+    if (_cacheGeneration)
+        _cacheGeneration->storeRelease(1);
+    _cacheGeneration = QSharedPointer<QAtomicInt>(new QAtomicInt(0));
     QFile::remove(cacheFilePath());
     _cacheLoaded = false;
     _cacheComplete = false;
@@ -571,8 +563,6 @@ QList<TgObject> DialogsModel::buildRows(TgObject data)
     QList<TgObject> rows;
     rows.reserve(dialogsList.size());
 
-    const QList<TgObject> folders = _folders ? _folders->folders() : QList<TgObject>();
-
     for (qint32 i = 0; i < dialogsList.size(); ++i) {
         TgObject lastDialog = dialogsList[i].toMap();
         TgObject lastDialogPeer = lastDialog["peer"].toMap();
@@ -622,7 +612,7 @@ QList<TgObject> DialogsModel::buildRows(TgObject data)
             }
         }
 
-        TgObject row = createRow(lastDialog, lastPeer, lastMessage, messageSender, folders, usersList, chatsList);
+        TgObject row = createRow(lastDialog, lastPeer, lastMessage, messageSender, QList<TgObject>(), usersList, chatsList);
         if (_avatarDownloader) {
             TgObject peer = row["peer"].toMap();
             TgObject photo = peer["photo"].toMap();
@@ -669,32 +659,30 @@ void DialogsModel::messagesGetDialogsResponse(TgObject data, TgLongVariant messa
     }
 
     if (kind == RequestHead) {
-        QSet<QString> existingPeerIds;
+        QHash<QString, qint32> existingPeerIndex;
+        existingPeerIndex.reserve(_dialogs.size());
         for (qint32 i = 0; i < _dialogs.size(); ++i) {
             const TgObject peer = _dialogs[i]["peer"].toMap();
-            existingPeerIds.insert(QString::number(TgClient::commonPeerType(peer).toLongLong()) + QLatin1Char(':')
-                                   + QString::number(TgClient::getPeerId(peer).toLongLong()));
+            existingPeerIndex.insert(QString::number(TgClient::commonPeerType(peer).toLongLong()) + QLatin1Char(':')
+                                     + QString::number(TgClient::getPeerId(peer).toLongLong()), i);
         }
 
         QList<TgObject> newRows;
+        QSet<QString> newKeys;
         for (qint32 i = 0; i < rows.size(); ++i) {
             const TgObject peer = rows[i]["peer"].toMap();
             const QString key = QString::number(TgClient::commonPeerType(peer).toLongLong()) + QLatin1Char(':')
                     + QString::number(TgClient::getPeerId(peer).toLongLong());
-            bool found = existingPeerIds.contains(key);
-            if (found) {
-                for (qint32 j = 0; j < _dialogs.size(); ++j) {
-                    if (samePeer(_dialogs[j]["peer"].toMap(), peer)) {
-                        TgObject merged = rows[i];
-                        merged["pinned"] = _dialogs[j]["pinned"];
-                        _dialogs[j] = merged;
-                        emit dataChanged(index(j), index(j));
-                        break;
-                    }
-                }
-            } else {
+            const QHash<QString, qint32>::const_iterator it = existingPeerIndex.constFind(key);
+            if (it != existingPeerIndex.constEnd()) {
+                const qint32 j = it.value();
+                TgObject merged = rows[i];
+                merged["pinned"] = _dialogs[j]["pinned"];
+                _dialogs[j] = merged;
+                emit dataChanged(index(j), index(j));
+            } else if (!newKeys.contains(key)) {
                 newRows.append(rows[i]);
-                existingPeerIds.insert(key);
+                newKeys.insert(key);
             }
         }
 
@@ -770,17 +758,22 @@ void DialogsModel::messagesGetDialogsResponse(TgObject data, TgLongVariant messa
         _cacheComplete = true;
     }
 
+    QSet<QString> existingPeerKeys;
+    existingPeerKeys.reserve(_dialogs.size() + rows.size());
+    for (qint32 j = 0; j < _dialogs.size(); ++j) {
+        const TgObject dlgPeer = _dialogs[j]["peer"].toMap();
+        existingPeerKeys.insert(QString::number(TgClient::commonPeerType(dlgPeer).toLongLong()) + QLatin1Char(':')
+                                + QString::number(TgClient::getPeerId(dlgPeer).toLongLong()));
+    }
     QList<TgObject> additions;
     for (qint32 i = 0; i < rows.size(); ++i) {
-        bool exists = false;
-        for (qint32 j = 0; j < _dialogs.size(); ++j) {
-            if (samePeer(_dialogs[j]["peer"].toMap(), rows[i]["peer"].toMap())) {
-                exists = true;
-                break;
-            }
-        }
-        if (!exists)
+        const TgObject rowPeer = rows[i]["peer"].toMap();
+        const QString key = QString::number(TgClient::commonPeerType(rowPeer).toLongLong()) + QLatin1Char(':')
+                + QString::number(TgClient::getPeerId(rowPeer).toLongLong());
+        if (!existingPeerKeys.contains(key)) {
             additions.append(rows[i]);
+            existingPeerKeys.insert(key);
+        }
     }
 
     if (!additions.isEmpty()) {
@@ -873,13 +866,7 @@ TgObject DialogsModel::createRow(TgObject dialog, TgObject peer, TgObject messag
     ID_PROPERTY(inputPeer) = ID_PROPERTY(peer);
     row["peerBytes"] = qSerialize(inputPeer);
 
-    TgList dialogFolders;
-    for (qint32 j = 0; j < folders.size(); ++j) {
-        if (FoldersModel::matchesFilter(folders[j], inputPeer)) {
-            dialogFolders << j;
-        }
-    }
-    row["folders"] = dialogFolders;
+    Q_UNUSED(folders);
 
     if (TgClient::isUser(peer)) {
         row["title"] = QString(peer["first_name"].toString() + " " + peer["last_name"].toString());
@@ -954,15 +941,39 @@ void DialogsModel::refresh()
 
 bool DialogsModel::inFolder(qint32 index, qint32 folderIndex)
 {
+    return folderContains(index, folderIndex);
+}
+
+bool DialogsModel::folderContains(qint32 row, qint32 folderIndex)
+{
     QMutexLocker lock(&_mutex);
 
-    if (index < 0 || index >= _dialogs.size())
+    if (row < 0 || row >= _dialogs.size())
         return false;
 
     if (!_folders || folderIndex < 0)
         return true;
 
-    return _dialogs[index]["folders"].toList().contains(folderIndex);
+    const QList<TgObject> folders = _folders->folders();
+    if (folderIndex >= folders.size())
+        return true;
+
+    if (folders.at(folderIndex)["_"].toInt() == TLType::DialogFilterDefault)
+        return true;
+
+    const qint32 revision = _folders->revision();
+    TgObject &stored = _dialogs[row];
+    TgList membership = stored["folders"].toList();
+    if (stored["folderRevision"].toInt() != revision || membership.size() != folders.size()) {
+        membership.clear();
+        const TgObject peer = stored["peer"].toMap();
+        for (qint32 j = 0; j < folders.size(); ++j)
+            membership.append(FoldersModel::matchesFilter(folders.at(j), peer));
+        stored["folders"] = membership;
+        stored["folderRevision"] = revision;
+    }
+
+    return folderIndex < membership.size() && membership.at(folderIndex).toBool();
 }
 
 void DialogsModel::gotMessageUpdate(TgObject update, TgLongVariant messageId)

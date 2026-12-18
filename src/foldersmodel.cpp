@@ -16,6 +16,7 @@ FoldersModel::FoldersModel(QObject *parent)
     , _userId(0)
     , _requestId(0)
     , _loading(false)
+    , _revision(0)
 {
 #if QT_VERSION < 0x050000
     setRoleNames(roleNames());
@@ -28,7 +29,9 @@ void FoldersModel::resetState()
         beginRemoveRows(QModelIndex(), 0, _folders.size() - 1);
         _folders.clear();
         endRemoveRows();
-        emit foldersChanged(_folders);
+        ++_revision;
+    emit revisionChanged();
+    emit foldersChanged(_folders);
     }
 
     _requestId = 0;
@@ -54,6 +57,11 @@ bool FoldersModel::loading() const
     return _loading;
 }
 
+int FoldersModel::revision() const
+{
+    return _revision;
+}
+
 QString FoldersModel::cacheFilePath() const
 {
     const QString dirPath = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
@@ -72,6 +80,8 @@ void FoldersModel::seedDefaultFolder()
     _folders.append(row);
     endInsertRows();
     emit countChanged();
+    ++_revision;
+    emit revisionChanged();
     emit foldersChanged(_folders);
 }
 
@@ -99,6 +109,8 @@ void FoldersModel::loadCache(qint64 userId)
         _folders.append(cachedFolders[i].toMap());
     endInsertRows();
     emit countChanged();
+    ++_revision;
+    emit revisionChanged();
     emit foldersChanged(_folders);
 }
 
@@ -259,6 +271,8 @@ void FoldersModel::messagesGetDialogFiltersResponse(TgVector data, TgLongVariant
     _folders = rows;
     endInsertRows();
     emit countChanged();
+    ++_revision;
+    emit revisionChanged();
     emit foldersChanged(_folders);
     saveCache();
 }
