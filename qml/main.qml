@@ -149,8 +149,8 @@ Item {
         onAccountPasswordResponse: {
             setAuthProgress(false);
 
-            authScreen.passwordPage.hint = data["hint"].toString();
-            authScreen.passwordPage.hasRecovery = data["has_recovery"].toBool();
+            authScreen.passwordPage.hint = data["hint"] ? String(data["hint"]) : "";
+            authScreen.passwordPage.hasRecovery = data["has_recovery"] === true || data["has_recovery"] === "true" || data["has_recovery"] === 1;
             root.state = "AUTH";
             authScreen.currentIndex = 3;
         }
@@ -158,7 +158,7 @@ Item {
         onAuthPasswordRecoveryResponse: {
             setAuthProgress(false);
 
-            authScreen.recoveryPage.emailPattern = data["email_pattern"].toString();
+            authScreen.recoveryPage.emailPattern = data["email_pattern"] ? String(data["email_pattern"]) : "";
             authScreen.currentIndex = 4;
         }
 
