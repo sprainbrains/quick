@@ -30,7 +30,7 @@ Rectangle {
             id: dialogsView
             width: folderSlide.width
             height: folderSlide.height
-            cacheBuffer: pageRoot.height / 6
+            cacheBuffer: pageRoot.height * 1.5
 
             clip: true
 
@@ -38,22 +38,16 @@ Rectangle {
 
             onMovementEnded: {
                 if (atYEnd && dialogsModel.canFetchMoreDownwards()) {
-                    dialogsModel.canFetchMoreDownwards();
+                    dialogsModel.fetchMoreDownwards();
                 }
             }
 
             model: dialogsModel
 
-            delegate: Repeater {
-                id: dialogRepeater
-
-                model: dialogsModel.inFolder(index, folderIndex)
-                height: count != 0 ? 40 * kgScaling : 0
-
-                DialogItem {
-                    y: dialogRepeater.y
-                    width: dialogsView.width
-                }
+            delegate: DialogItem {
+                width: dialogsView.width
+                visible: dialogsModel.inFolder(index, folderIndex)
+                height: visible ? 40 * kgScaling : 0
             }
         }
     }

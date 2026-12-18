@@ -64,6 +64,8 @@ Item {
 
         width: 30 * kgScaling
         height: width
+        sourceSize.width: Math.ceil(60 * kgScaling)
+        sourceSize.height: Math.ceil(60 * kgScaling)
         smooth: true
 
         asynchronous: true

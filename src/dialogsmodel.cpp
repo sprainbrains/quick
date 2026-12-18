@@ -302,6 +302,10 @@ void DialogsModel::loadCache(qint64 userId)
         if (ID(peer) == 0)
             continue;
 
+        row["messageText"] = row["messageText"].toString().left(256);
+        row["title"] = row["title"].toString().left(128);
+        row["messageSenderName"] = row["messageSenderName"].toString().left(64);
+
         TgList dialogFolders;
         for (qint32 j = 0; j < folders.size(); ++j) {
             if (FoldersModel::matchesFilter(folders[j], peer))
@@ -848,6 +852,8 @@ void DialogsModel::handleDialogMessage(TgObject &row, TgObject message, TgObject
         afterMessageText += tr("Attachment");
     }
     messageText += afterMessageText;
+    if (messageText.size() > 256)
+        messageText = messageText.left(256);
     row["messageText"] = messageText;
 
     handleMessageAction(row, message, messageSender, users, chats);
@@ -892,8 +898,12 @@ TgObject DialogsModel::createRow(TgObject dialog, TgObject peer, TgObject messag
     row["thumbnailText"] = AvatarDownloader::getAvatarText(row["title"].toString());
     row["avatar"] = "";
     row["photoId"] = peer["photo"].toMap()["photo_id"];
+    if (row["title"].toString().size() > 128)
+        row["title"] = row["title"].toString().left(128);
 
     handleDialogMessage(row, message, messageSender, users, chats);
+    if (row["messageSenderName"].toString().size() > 64)
+        row["messageSenderName"] = row["messageSenderName"].toString().left(64);
 
     return row;
 }
