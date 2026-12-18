@@ -116,6 +116,8 @@ void MessagesModel::setClient(QObject *client)
     connect(_client, SIGNAL(fileDownloadCanceled(TgLongVariant,QString)), this, SLOT(fileDownloadCanceled(TgLongVariant,QString)));
     connect(_client, SIGNAL(gotMessageUpdate(TgObject,TgLongVariant)), this, SLOT(gotMessageUpdate(TgObject,TgLongVariant)));
     connect(_client, SIGNAL(gotUpdate(TgObject,TgLongVariant,TgList,TgList,qint32,qint32,qint32)), this, SLOT(gotUpdate(TgObject,TgLongVariant,TgList,TgList,qint32,qint32,qint32)));
+    connect(_client, SIGNAL(messageChanged(TgLongVariant,TgLongVariant)), this, SLOT(handleMessageChanged(TgLongVariant,TgLongVariant)));
+    connect(_client, SIGNAL(disconnected(bool)), this, SLOT(handleDisconnected()));
     connect(_client, SIGNAL(fileUploading(TgLongVariant,TgLongVariant,TgLongVariant,qint32)), this, SLOT(fileUploading(TgLongVariant,TgLongVariant,TgLongVariant,qint32)));
     connect(_client, SIGNAL(fileUploaded(TgLongVariant,TgObject)), this, SLOT(fileUploaded(TgLongVariant,TgObject)));
     connect(_client, SIGNAL(fileUploadCanceled(TgLongVariant)), this, SLOT(fileUploadCanceled(TgLongVariant)));
@@ -175,6 +177,9 @@ int MessagesModel::rowCount(const QModelIndex &parent) const
 
 QVariant MessagesModel::data(const QModelIndex &index, int role) const
 {
+    if (index.row() < 0 || index.row() >= _history.size())
+        return QVariant();
+
     if (role == IsChannelRole) {
         return TgClient::isChannel(_peer);
     }
@@ -814,6 +819,24 @@ void MessagesModel::fileDownloadCanceled(TgLongVariant fileId, QString filePath)
     }
 
     emit downloadUpdated(messageId.toInt(), -1, "");
+}
+
+void MessagesModel::handleDisconnected()
+{
+    QMutexLocker lock(&_mutex);
+
+    _upRequestId = 0;
+    _downRequestId = 0;
+}
+
+void MessagesModel::handleMessageChanged(TgLongVariant oldMsg, TgLongVariant newMsg)
+{
+    QMutexLocker lock(&_mutex);
+
+    if (_downRequestId.toLongLong() && _downRequestId.toLongLong() == oldMsg.toLongLong())
+        _downRequestId = newMsg;
+    if (_upRequestId.toLongLong() && _upRequestId.toLongLong() == oldMsg.toLongLong())
+        _upRequestId = newMsg;
 }
 
 void MessagesModel::gotMessageUpdate(TgObject update, TgLongVariant messageId)

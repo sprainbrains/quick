@@ -769,6 +769,59 @@ Click to reveal.</source>
             <source>Direct connection</source>
             <translation>Прямое соединение</translation>
         </message>
+        <message>
+            <location filename="../qml/settings/SettingsPage.qml" line="88" />
+            <source>Data</source>
+            <translation>Данные</translation>
+        </message>
+        <message>
+            <location filename="../qml/settings/SettingsPage.qml" line="101" />
+            <source>Cache size: %1</source>
+            <translation>Размер кэша: %1</translation>
+        </message>
+    </context>
+    <context>
+        <name>DataPage</name>
+        <message>
+            <location filename="../qml/settings/DataPage.qml" line="29" />
+            <source>Data</source>
+            <translation>Данные</translation>
+        </message>
+        <message>
+            <location filename="../qml/settings/DataPage.qml" line="64" />
+            <source>Cache size</source>
+            <translation>Размер кэша</translation>
+        </message>
+        <message>
+            <location filename="../qml/settings/DataPage.qml" line="75" />
+            <source>%1 files</source>
+            <translation>Файлов: %1</translation>
+        </message>
+        <message>
+            <location filename="../qml/settings/DataPage.qml" line="104" />
+            <source>Avatars</source>
+            <translation>Аватары</translation>
+        </message>
+        <message>
+            <location filename="../qml/settings/DataPage.qml" line="124" />
+            <source>Photos</source>
+            <translation>Фото</translation>
+        </message>
+        <message>
+            <location filename="../qml/settings/DataPage.qml" line="144" />
+            <source>Chat list</source>
+            <translation>Список чатов</translation>
+        </message>
+        <message>
+            <location filename="../qml/settings/DataPage.qml" line="164" />
+            <source>App cache</source>
+            <translation>Кэш приложения</translation>
+        </message>
+        <message>
+            <location filename="../qml/settings/DataPage.qml" line="182" />
+            <source>Clear cache</source>
+            <translation>Очистить кэш</translation>
+        </message>
     </context>
     <context>
         <name>main</name>
@@ -837,6 +890,16 @@ Click to reveal.</source>
             <location filename="../qml/main.qml" line="231" />
             <source>Proxy connection failed: %1</source>
             <translation>Не удалось подключиться к прокси: %1</translation>
+        </message>
+        <message>
+            <location filename="../qml/main.qml" line="84" />
+            <source>Cache cleared.</source>
+            <translation>Кэш очищен.</translation>
+        </message>
+        <message>
+            <location filename="../qml/main.qml" line="218" />
+            <source>Too many requests. Please wait %1 seconds.</source>
+            <translation>Слишком много запросов. Подождите %1 сек.</translation>
         </message>
         <message>
             <location filename="../qml/main.qml" line="243" />

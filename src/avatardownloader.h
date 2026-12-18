@@ -6,6 +6,7 @@
 #include <QMutex>
 #include <QColor>
 #include <QSettings>
+#include <QSet>
 #include "tgclient.h"
 
 class AvatarDownloader : public QObject
@@ -21,6 +22,10 @@ private:
     QHash<qint64, TgLongVariant> _requestsPhotos;
     TgList _downloadedAvatars;
     TgList _downloadedPhotos;
+    QSet<qint64> _downloadedAvatarIds;
+    QSet<qint64> _downloadedPhotoIds;
+    QSet<qint64> _pendingAvatarIds;
+    QSet<qint64> _pendingPhotoIds;
 
 public:
     explicit AvatarDownloader(QObject *parent = 0);
@@ -30,9 +35,13 @@ public:
     void setClient(QObject *client);
     QObject* client() const;
 
+    QString cachedAvatarPath(TgObject peer) const;
+    Q_INVOKABLE void clearCache();
+
 signals:
     void avatarDownloaded(TgLongVariant photoId, QString filePath);
     void photoDownloaded(TgLongVariant photoId, QString filePath);
+    void cacheCleared();
 
 public slots:
     void authorized(TgLongVariant userId);

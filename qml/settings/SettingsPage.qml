@@ -68,5 +68,42 @@ Rectangle {
                 }
             }
         }
+
+        Rectangle {
+            width: parent.width
+            height: 54 * kgScaling
+            color: "#FFFFFF"
+            border.color: "#EEEEEE"
+            border.width: 1 * kgScaling
+            radius: 4 * kgScaling
+
+            MouseArea {
+                anchors.fill: parent
+                onClicked: root.openDataSettings()
+            }
+
+            Column {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.leftMargin: 12 * kgScaling
+                anchors.rightMargin: 12 * kgScaling
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 2 * kgScaling
+
+                Text {
+                    text: qsTr("Data")
+                    font.bold: true
+                    font.pixelSize: 12 * kgScaling
+                }
+
+                Text {
+                    width: parent.width
+                    elide: Text.ElideRight
+                    text: qsTr("Cache size: %1").arg(cacheManager.formatSize(cacheManager.stats.total))
+                    color: "#8D8D8D"
+                    font.pixelSize: 10 * kgScaling
+                }
+            }
+        }
     }
 }

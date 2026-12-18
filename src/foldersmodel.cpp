@@ -59,6 +59,7 @@ void FoldersModel::setClient(QObject *client)
 
     connect(_client, SIGNAL(authorized(TgLongVariant)), this, SLOT(authorized(TgLongVariant)));
     connect(_client, SIGNAL(vectorDialogFilterResponse(TgVector,TgLongVariant)), this, SLOT(messagesGetDialogFiltersResponse(TgVector,TgLongVariant)));
+    connect(_client, SIGNAL(disconnected(bool)), this, SLOT(handleDisconnected()));
 }
 
 QObject* FoldersModel::client() const
@@ -92,6 +93,13 @@ void FoldersModel::fetchMoreDownwards()
     _requestId = _client->messagesGetDialogFilters();
 }
 
+void FoldersModel::handleDisconnected()
+{
+    QMutexLocker lock(&_mutex);
+
+    _requestId = 0;
+}
+
 void FoldersModel::authorized(TgLongVariant userId)
 {
     QMutexLocker lock(&_mutex);
@@ -99,6 +107,8 @@ void FoldersModel::authorized(TgLongVariant userId)
     if (_userId != userId) {
         resetState();
         _userId = userId;
+        fetchMoreDownwards();
+    } else if (_userId.toLongLong() != 0 && _folders.isEmpty() && !_requestId.toLongLong()) {
         fetchMoreDownwards();
     }
 }

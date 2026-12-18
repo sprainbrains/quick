@@ -6,6 +6,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QSettings>
+#include <QFile>
 
 AvatarDownloader::AvatarDownloader(QObject *parent)
      : QObject(parent)
@@ -19,6 +20,29 @@ AvatarDownloader::AvatarDownloader(QObject *parent)
 {
 }
 
+static QSet<qint64> variantListToIds(const TgList &list)
+{
+    QSet<qint64> ids;
+    for (qint32 i = 0; i < list.size(); ++i)
+        ids.insert(list[i].toLongLong());
+    return ids;
+}
+
+static qint64 peerPhotoId(const TgObject &peer)
+{
+    return peer["photo"].toMap()["photo_id"].toLongLong();
+}
+
+QString AvatarDownloader::cachedAvatarPath(TgObject peer) const
+{
+    const qint64 photoId = peerPhotoId(peer);
+    if (!photoId || !_client || !_downloadedAvatarIds.contains(photoId))
+        return QString();
+    const QString path = _client->sessionDirectory().absoluteFilePath(
+                QStringLiteral("Kutegram_avatars/") + QString::number(photoId) + QStringLiteral(".jpg.png"));
+    return QFile::exists(path) ? QStringLiteral("file:///") + path : QString();
+}
+
 void AvatarDownloader::saveDatabase()
 {
     if (!_client) {
@@ -30,10 +54,16 @@ void AvatarDownloader::saveDatabase()
     QSettings settings(dir.absoluteFilePath(QCoreApplication::applicationName() + "_cache.ini"), QSettings::IniFormat);
     settings.setValue("DownloadedAvatars", _downloadedAvatars);
     settings.setValue("DownloadedPhotos", _downloadedPhotos);
+    settings.sync();
 }
 
 void AvatarDownloader::readDatabase()
 {
+    _downloadedAvatars.clear();
+    _downloadedPhotos.clear();
+    _downloadedAvatarIds.clear();
+    _downloadedPhotoIds.clear();
+
     if (!_client) {
         return;
     }
@@ -43,6 +73,45 @@ void AvatarDownloader::readDatabase()
     QSettings settings(dir.absoluteFilePath(QCoreApplication::applicationName() + "_cache.ini"), QSettings::IniFormat);
     _downloadedAvatars = settings.value("DownloadedAvatars").toList();
     _downloadedPhotos = settings.value("DownloadedPhotos").toList();
+    _downloadedAvatarIds = variantListToIds(_downloadedAvatars);
+    _downloadedPhotoIds = variantListToIds(_downloadedPhotos);
+
+    if (_downloadedAvatarIds.isEmpty()) {
+        const QDir avatarDir(dir.absoluteFilePath("Kutegram_avatars"));
+        const QStringList files = avatarDir.entryList(QStringList() << QStringLiteral("*.jpg.png"), QDir::Files);
+        for (int i = 0; i < files.size(); ++i) {
+            bool ok = false;
+            const qint64 id = files.at(i).section('.', 0, 0).toLongLong(&ok);
+            if (ok && id && avatarDir.exists(files.at(i))) {
+                _downloadedAvatarIds.insert(id);
+                _downloadedAvatars.append(id);
+            }
+        }
+    }
+}
+
+void AvatarDownloader::clearCache()
+{
+    QMutexLocker lock(&_mutex);
+
+    if (_client) {
+        QDir dir = _client->sessionDirectory();
+        QDir(dir.absoluteFilePath("Kutegram_avatars")).removeRecursively();
+        QDir(dir.absoluteFilePath("Kutegram_photos")).removeRecursively();
+        dir.mkpath("Kutegram_avatars");
+        dir.mkpath("Kutegram_photos");
+    }
+
+    _downloadedAvatars.clear();
+    _downloadedPhotos.clear();
+    _downloadedAvatarIds.clear();
+    _downloadedPhotoIds.clear();
+    _pendingAvatarIds.clear();
+    _pendingPhotoIds.clear();
+    _requestsAvatars.clear();
+    _requestsPhotos.clear();
+    saveDatabase();
+    emit cacheCleared();
 }
 
 void AvatarDownloader::setClient(QObject *client)
@@ -78,6 +147,8 @@ void AvatarDownloader::authorized(TgLongVariant userId)
     if (_userId != userId) {
         _requestsAvatars.clear();
         _requestsPhotos.clear();
+        _pendingAvatarIds.clear();
+        _pendingPhotoIds.clear();
         _userId = userId;
     }
 }
@@ -100,13 +171,19 @@ qint64 AvatarDownloader::downloadPhoto(TgObject photo)
     QString relativePath = "Kutegram_photos/" + QString::number(photoId) + ".jpg";
     QString avatarFilePath = _client->sessionDirectory().absoluteFilePath(relativePath);
 
-    if (!_downloadedPhotos.contains(photoId)) {
-        if (_requestsPhotos.values().contains(photoId)) {
-            return photoId;
+    const bool photoCached = _downloadedPhotoIds.contains(photoId)
+            && QFile::exists(avatarFilePath + QStringLiteral(".thumbnail.jpg"));
+    if (!photoCached) {
+        if (_downloadedPhotoIds.remove(photoId)) {
+            _downloadedPhotos.removeAll(photoId);
+            saveDatabase();
         }
+        if (_pendingPhotoIds.contains(photoId))
+            return photoId;
         qint64 loadingId = _client->downloadFile(avatarFilePath, photo).toLongLong();
         if (loadingId != 0) {
             _requestsPhotos[loadingId] = photoId;
+            _pendingPhotoIds.insert(photoId);
         }
     } else {
 #if QT_VERSION >= 0x050000
@@ -137,13 +214,19 @@ qint64 AvatarDownloader::downloadAvatar(TgObject peer)
     QString relativePath = "Kutegram_avatars/" + QString::number(photoId) + ".jpg";
     QString avatarFilePath = _client->sessionDirectory().absoluteFilePath(relativePath);
 
-    if (!_downloadedAvatars.contains(photoId)) {
-        if (_requestsAvatars.values().contains(photoId)) {
-            return photoId;
+    const bool avatarCached = _downloadedAvatarIds.contains(photoId)
+            && QFile::exists(avatarFilePath + QStringLiteral(".png"));
+    if (!avatarCached) {
+        if (_downloadedAvatarIds.remove(photoId)) {
+            _downloadedAvatars.removeAll(photoId);
+            saveDatabase();
         }
+        if (_pendingAvatarIds.contains(photoId))
+            return photoId;
         qint64 loadingId = _client->downloadFile(avatarFilePath, peer).toLongLong();
         if (loadingId != 0) {
             _requestsAvatars[loadingId] = photoId;
+            _pendingAvatarIds.insert(photoId);
         }
     } else {
 #if QT_VERSION >= 0x050000
@@ -162,6 +245,7 @@ void AvatarDownloader::fileDownloaded(TgLongVariant fileId, QString filePath)
 
     TgLongVariant photoId = _requestsAvatars.take(fileId.toLongLong());
     if (!photoId.isNull()) {
+        _pendingAvatarIds.remove(photoId.toLongLong());
         QFile file(filePath);
         if (!file.open(QFile::ReadOnly)) {
             return;
@@ -181,6 +265,7 @@ void AvatarDownloader::fileDownloaded(TgLongVariant fileId, QString filePath)
         }
 
         _downloadedAvatars.append(photoId);
+        _downloadedAvatarIds.insert(photoId.toLongLong());
         saveDatabase();
     #if QT_VERSION >= 0x050000
         emit avatarDownloaded(photoId, "file:///" + filePath);
@@ -192,6 +277,7 @@ void AvatarDownloader::fileDownloaded(TgLongVariant fileId, QString filePath)
 
     photoId = _requestsPhotos.take(fileId.toLongLong());
     if (!photoId.isNull()) {
+        _pendingPhotoIds.remove(photoId.toLongLong());
         QFile file(filePath);
         if (!file.open(QFile::ReadOnly)) {
             return;
@@ -209,6 +295,7 @@ void AvatarDownloader::fileDownloaded(TgLongVariant fileId, QString filePath)
         }
 
         _downloadedPhotos.append(photoId);
+        _downloadedPhotoIds.insert(photoId.toLongLong());
         saveDatabase();
     #if QT_VERSION >= 0x050000
         emit photoDownloaded(photoId, "file:///" + filePath);
@@ -223,8 +310,13 @@ void AvatarDownloader::fileDownloadCanceled(TgLongVariant fileId, QString filePa
 {
     QMutexLocker lock(&_mutex);
 
-    _requestsAvatars.remove(fileId.toLongLong());
-    _requestsPhotos.remove(fileId.toLongLong());
+    const qint64 id = fileId.toLongLong();
+    const TgLongVariant photoId = _requestsAvatars.take(id);
+    if (!photoId.isNull())
+        _pendingAvatarIds.remove(photoId.toLongLong());
+    const TgLongVariant photo = _requestsPhotos.take(id);
+    if (!photo.isNull())
+        _pendingPhotoIds.remove(photo.toLongLong());
 }
 
 QString AvatarDownloader::getAvatarText(QString title)

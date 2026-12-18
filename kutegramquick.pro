@@ -101,6 +101,7 @@ INCLUDEPATH += src
 
 SOURCES +=  \
     src/main.cpp \
+    src/crashhandler.cpp \
     src/dialogsmodel.cpp \
     src/messagesmodel.cpp \
     src/avatardownloader.cpp \
@@ -108,7 +109,8 @@ SOURCES +=  \
     src/currentuserinfo.cpp \
     src/messageutil.cpp \
     src/platformutils.cpp \
-    src/proxymanager.cpp
+    src/proxymanager.cpp \
+    src/cachemanager.cpp
 
 HEADERS += \
     src/dialogsmodel.h \
@@ -118,7 +120,9 @@ HEADERS += \
     src/currentuserinfo.h \
     src/messageutil.h \
     src/platformutils.h \
-    src/proxymanager.h
+    src/proxymanager.h \
+    src/cachemanager.h \
+    src/crashhandler.h
 
 OTHER_FILES += \
     qtc_packaging/debian_harmattan/rules \

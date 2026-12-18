@@ -1,9 +1,14 @@
 #include "dialogsmodel.h"
 
 #include "tlschema.h"
+#include <QDir>
+#include <QFile>
 #include <QMutexLocker>
 #include <QColor>
 #include <QDateTime>
+#include <QDataStream>
+#include <QSaveFile>
+#include <QStandardPaths>
 #include "messageutil.h"
 
 static void mergeGlobalPeers(TgList &target, const TgList &source)
@@ -25,21 +30,6 @@ static void mergeGlobalPeers(TgList &target, const TgList &source)
     }
 }
 
-static TgObject findGlobalPeer(const TgObject &peer)
-{
-    for (qint32 i = 0; i < globalUsers().size(); ++i) {
-        const TgObject candidate = globalUsers()[i].toMap();
-        if (TgClient::peersEqual(candidate, peer))
-            return candidate;
-    }
-    for (qint32 i = 0; i < globalChats().size(); ++i) {
-        const TgObject candidate = globalChats()[i].toMap();
-        if (TgClient::peersEqual(candidate, peer))
-            return candidate;
-    }
-    return TgObject();
-}
-
 static TgObject findGlobalPeerById(qint64 peerId)
 {
     for (qint32 i = 0; i < globalUsers().size(); ++i) {
@@ -53,17 +43,6 @@ static TgObject findGlobalPeerById(qint64 peerId)
             return candidate;
     }
     return TgObject();
-}
-
-static TgObject findPeerForMessage(TgObject message, TgObject fallbackPeer)
-{
-    TgObject fromId = message["from_id"].toMap();
-    TgObject sender = findGlobalPeer(fromId);
-    if (ID(sender) == 0 && ID(fromId) != 0 && TgClient::peersEqual(fromId, fallbackPeer))
-        sender = fallbackPeer;
-    if (ID(sender) == 0 && ID(fromId) == 0)
-        sender = fallbackPeer;
-    return sender;
 }
 
 static TgObject makePeerFromSender(const TgObject &sender)
@@ -82,8 +61,6 @@ static TgObject makePeerFromSender(const TgObject &sender)
     return fromId;
 }
 
-//TODO archived chats
-
 DialogsModel::DialogsModel(QObject *parent)
     : QAbstractListModel(parent)
     , _mutex(QMutex::Recursive)
@@ -91,14 +68,27 @@ DialogsModel::DialogsModel(QObject *parent)
     , _client(0)
     , _userId(0)
     , _requestId(0)
+    , _requestKind(RequestNone)
     , _offsets()
     , _avatarDownloader(0)
     , _folders(0)
     , _lastPinnedIndex(-1)
+    , _fetchTimer()
+    , _headTimer()
+    , _saveTimer()
+    , _cacheUserId(0)
+    , _cacheLoaded(false)
+    , _cacheComplete(false)
 {
 #if QT_VERSION < 0x050000
     setRoleNames(roleNames());
 #endif
+
+    _saveTimer.setSingleShot(true);
+    connect(&_saveTimer, &QTimer::timeout, this, &DialogsModel::saveCache);
+    connect(&_headTimer, &QTimer::timeout, this, &DialogsModel::refreshLatestDialogsScheduled);
+    _fetchTimer.setSingleShot(true);
+    connect(&_fetchTimer, &QTimer::timeout, this, &DialogsModel::fetchMoreDownwardsScheduled);
 }
 
 void DialogsModel::setFolders(QObject *model)
@@ -130,19 +120,19 @@ void DialogsModel::foldersChanged(QList<TgObject> folders)
         TgObject row = _dialogs[i];
 
         TgList dialogFolders;
-
+        const TgObject peer = row["peer"].toMap();
         for (qint32 j = 0; j < folders.size(); ++j) {
-            if (FoldersModel::matchesFilter(folders[j], qDeserialize(row["peerBytes"].toByteArray()).toMap())) {
+            if (FoldersModel::matchesFilter(folders[j], peer)) {
                 dialogFolders << j;
             }
         }
 
         row["folders"] = dialogFolders;
-
         _dialogs[i] = row;
-
         emit dataChanged(index(i), index(i));
     }
+
+    scheduleCacheSave();
 }
 
 void DialogsModel::resetState()
@@ -154,9 +144,13 @@ void DialogsModel::resetState()
     }
 
     _requestId = 0;
+    _requestKind = RequestNone;
     _offsets = TgObject();
     _offsets["_start"] = true;
     _lastPinnedIndex = -1;
+    _fetchTimer.stop();
+    _headTimer.stop();
+    _saveTimer.stop();
 }
 
 QHash<int, QByteArray> DialogsModel::roleNames() const
@@ -190,6 +184,8 @@ void DialogsModel::setClient(QObject *client)
 
     _client = dynamic_cast<TgClient*>(client);
     _userId = 0;
+    _cacheUserId = 0;
+    _cacheLoaded = false;
 
     resetState();
 
@@ -199,6 +195,9 @@ void DialogsModel::setClient(QObject *client)
     connect(_client, SIGNAL(messagesDialogsResponse(TgObject,TgLongVariant)), this, SLOT(messagesGetDialogsResponse(TgObject,TgLongVariant)));
     connect(_client, SIGNAL(gotUpdate(TgObject,TgLongVariant,TgList,TgList,qint32,qint32,qint32)), this, SLOT(gotUpdate(TgObject,TgLongVariant,TgList,TgList,qint32,qint32,qint32)));
     connect(_client, SIGNAL(gotMessageUpdate(TgObject,TgLongVariant)), this, SLOT(gotMessageUpdate(TgObject,TgLongVariant)));
+    connect(_client, SIGNAL(messageChanged(TgLongVariant,TgLongVariant)), this, SLOT(handleMessageChanged(TgLongVariant,TgLongVariant)));
+    connect(_client, SIGNAL(rpcError(qint32,QString,TgLongVariant)), this, SLOT(handleRpcError(qint32,QString,TgLongVariant)));
+    connect(_client, SIGNAL(disconnected(bool)), this, SLOT(handleDisconnected()));
 }
 
 QObject* DialogsModel::client() const
@@ -219,11 +218,194 @@ void DialogsModel::setAvatarDownloader(QObject *avatarDownloader)
     if (!_avatarDownloader) return;
 
     connect(_avatarDownloader, SIGNAL(avatarDownloaded(TgLongVariant,QString)), this, SLOT(avatarDownloaded(TgLongVariant,QString)));
+    connect(_avatarDownloader, SIGNAL(cacheCleared()), this, SLOT(handleCacheCleared()));
 }
 
 QObject* DialogsModel::avatarDownloader() const
 {
     return _avatarDownloader;
+}
+
+QString DialogsModel::cacheFilePath() const
+{
+    const QString dirPath = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
+    QDir().mkpath(dirPath);
+    return QDir(dirPath).absoluteFilePath(QStringLiteral("dialogs.dat"));
+}
+
+bool DialogsModel::samePeer(const TgObject &a, const TgObject &b)
+{
+    return TgClient::peersEqual(a, b);
+}
+
+void DialogsModel::loadCache(qint64 userId)
+{
+    QFile file(cacheFilePath());
+    if (!file.open(QIODevice::ReadOnly))
+        return;
+
+    QDataStream in(&file);
+    in.setVersion(QDataStream::Qt_5_6);
+
+    quint32 magic = 0;
+    quint32 version = 0;
+    qint64 cachedUserId = 0;
+    bool cachedComplete = false;
+    TgObject cachedOffsets;
+    in >> magic >> version >> cachedUserId >> cachedComplete >> cachedOffsets;
+    if (magic != 0x4b47444c || version != 2 || cachedUserId != userId) {
+        file.close();
+        return;
+    }
+
+    TgList cachedRows;
+    TgList cachedUsers;
+    TgList cachedChats;
+    in >> cachedRows >> cachedUsers >> cachedChats;
+    file.close();
+    if (in.status() != QDataStream::Ok)
+        return;
+
+    mergeGlobalPeers(globalUsers(), cachedUsers);
+    mergeGlobalPeers(globalChats(), cachedChats);
+
+    QList<TgObject> rows;
+    rows.reserve(cachedRows.size());
+    const QList<TgObject> folders = _folders ? _folders->folders() : QList<TgObject>();
+    for (qint32 i = 0; i < cachedRows.size(); ++i) {
+        TgObject row = cachedRows[i].toMap();
+        const TgObject peer = row["peer"].toMap();
+        if (ID(peer) == 0)
+            continue;
+
+        TgList dialogFolders;
+        for (qint32 j = 0; j < folders.size(); ++j) {
+            if (FoldersModel::matchesFilter(folders[j], peer))
+                dialogFolders << j;
+        }
+        row["folders"] = dialogFolders;
+        if (row["avatar"].toString().isEmpty() && _avatarDownloader) {
+            const QString avatarPath = _avatarDownloader->cachedAvatarPath(peer);
+            if (!avatarPath.isEmpty())
+                row["avatar"] = avatarPath;
+        }
+        rows.append(row);
+    }
+
+    if (!rows.isEmpty()) {
+        beginInsertRows(QModelIndex(), 0, rows.size() - 1);
+        _dialogs = rows;
+        endInsertRows();
+    }
+
+    _cacheUserId = userId;
+    _cacheLoaded = true;
+    _cacheComplete = cachedComplete;
+    _offsets = cachedOffsets;
+    if (_cacheComplete)
+        _offsets = TgObject();
+    else if (_offsets.isEmpty()) {
+        _offsets = TgObject();
+        _offsets["_start"] = true;
+    }
+    _lastPinnedIndex = -1;
+    for (qint32 i = 0; i < _dialogs.size(); ++i) {
+        if (_dialogs[i]["pinned"].toBool())
+            _lastPinnedIndex = i;
+    }
+}
+
+void DialogsModel::saveCache()
+{
+    if (!_cacheLoaded || !_cacheUserId || _dialogs.isEmpty())
+        return;
+
+    TgList rows;
+    TgList users;
+    TgList chats;
+    rows.reserve(_dialogs.size());
+    for (qint32 i = 0; i < _dialogs.size(); ++i) {
+        TgObject row = _dialogs[i];
+        const TgObject peer = row["peer"].toMap();
+        if (ID(peer) == 0)
+            continue;
+
+        row.remove("folders");
+        rows.append(row);
+
+        if (TgClient::isUser(peer)) {
+            bool found = false;
+            for (qint32 j = 0; j < users.size(); ++j) {
+                if (samePeer(users[j].toMap(), peer)) {
+                    users[j] = peer;
+                    found = true;
+                    break;
+                }
+            }
+            if (!found)
+                users.append(peer);
+        } else if (TgClient::isChat(peer)) {
+            bool found = false;
+            for (qint32 j = 0; j < chats.size(); ++j) {
+                if (samePeer(chats[j].toMap(), peer)) {
+                    chats[j] = peer;
+                    found = true;
+                    break;
+                }
+            }
+            if (!found)
+                chats.append(peer);
+        }
+    }
+
+    QSaveFile file(cacheFilePath());
+    if (!file.open(QIODevice::WriteOnly))
+        return;
+
+    QDataStream out(&file);
+    out.setVersion(QDataStream::Qt_5_6);
+    out << (quint32) 0x4b47444c << (quint32) 2 << _cacheUserId << _cacheComplete << _offsets << rows << users << chats;
+    if (out.status() != QDataStream::Ok) {
+        file.cancelWriting();
+        return;
+    }
+    file.commit();
+}
+
+void DialogsModel::scheduleCacheSave()
+{
+    if (!_cacheLoaded)
+        return;
+    _saveTimer.start(1500);
+}
+
+void DialogsModel::clearCache()
+{
+    QMutexLocker lock(&_mutex);
+    _saveTimer.stop();
+    QFile::remove(cacheFilePath());
+    _cacheLoaded = false;
+    _cacheComplete = false;
+}
+
+void DialogsModel::handleMessageChanged(TgLongVariant oldMsg, TgLongVariant newMsg)
+{
+    QMutexLocker lock(&_mutex);
+
+    if (_requestId.toLongLong() && _requestId.toLongLong() == oldMsg.toLongLong())
+        _requestId = newMsg;
+
+    const qint32 oldId = oldMsg.toInt();
+    const qint32 newId = newMsg.toInt();
+    bool changed = false;
+    for (qint32 i = 0; i < _dialogs.size(); ++i) {
+        if (_dialogs[i]["topMessageId"].toInt() == oldId) {
+            _dialogs[i]["topMessageId"] = newId;
+            changed = true;
+        }
+    }
+    if (changed)
+        scheduleCacheSave();
 }
 
 int DialogsModel::rowCount(const QModelIndex &parent) const
@@ -241,14 +423,59 @@ QVariant DialogsModel::data(const QModelIndex &index, int role) const
 
 bool DialogsModel::canFetchMoreDownwards() const
 {
-    return _client && _client->isAuthorized() && !_requestId.toLongLong() && !_offsets.isEmpty();
+    return _client && _client->isAuthorized() && _userId.toLongLong() != 0
+            && !_requestId.toLongLong() && !_offsets.isEmpty();
 }
 
 void DialogsModel::fetchMoreDownwards()
 {
     QMutexLocker lock(&_mutex);
 
-    _requestId = _client->messagesGetDialogsWithOffsets(_offsets, 40);
+    if (!_client || !_client->isAuthorized() || _userId.toLongLong() == 0
+            || _requestId.toLongLong() || _offsets.isEmpty())
+        return;
+
+    _requestKind = RequestPaginate;
+    _requestId = _client->messagesGetDialogsWithOffsets(_offsets, 100);
+}
+
+void DialogsModel::fetchMoreDownwardsScheduled()
+{
+    fetchMoreDownwards();
+}
+
+void DialogsModel::fetchLatestDialogs()
+{
+    QMutexLocker lock(&_mutex);
+
+    if (!_client || !_client->isAuthorized() || _userId.toLongLong() == 0)
+        return;
+
+    if (_requestId.toLongLong())
+        return;
+
+    _requestKind = RequestHead;
+    TgObject headOffsets;
+    headOffsets["_start"] = true;
+    headOffsets["offset_date"] = 0;
+    headOffsets["offset_id"] = 0;
+    headOffsets["offset_peer"] = TgObject();
+    _requestId = _client->messagesGetDialogsWithOffsets(headOffsets, 100);
+}
+
+void DialogsModel::refreshLatestDialogsScheduled()
+{
+    fetchLatestDialogs();
+}
+
+void DialogsModel::handleDisconnected()
+{
+    QMutexLocker lock(&_mutex);
+
+    _requestId = 0;
+    _requestKind = RequestNone;
+    _fetchTimer.stop();
+    _headTimer.stop();
 }
 
 void DialogsModel::authorized(TgLongVariant userId)
@@ -258,30 +485,37 @@ void DialogsModel::authorized(TgLongVariant userId)
     if (_userId != userId) {
         resetState();
         _userId = userId;
-        fetchMoreDownwards();
+        _cacheLoaded = false;
+        _cacheComplete = false;
+        _cacheUserId = 0;
+
+        if (userId.toLongLong() != 0) {
+            loadCache(userId.toLongLong());
+            refreshLatestDialogsScheduled();
+        }
+    } else if (userId.toLongLong() != 0) {
+        _requestId = 0;
+        _requestKind = RequestNone;
+        _fetchTimer.stop();
+        _headTimer.stop();
+        if (_cacheLoaded && !_cacheComplete && !_offsets.isEmpty())
+            _fetchTimer.start(300);
+        else if (!_cacheComplete)
+            _headTimer.start(50);
+        else
+            _headTimer.start(300);
     }
 }
 
-void DialogsModel::messagesGetDialogsResponse(TgObject data, TgLongVariant messageId)
+void DialogsModel::handleRpcError(qint32 errorCode, QString errorMessage, TgLongVariant messageId)
 {
-    QMutexLocker lock(&_mutex);
+    Q_UNUSED(errorCode);
+    Q_UNUSED(errorMessage);
+    Q_UNUSED(messageId);
+}
 
-    if (_requestId != messageId) {
-        return;
-    }
-
-    _requestId = 0;
-
-    switch (GETID(data)) {
-    case TLType::MessagesDialogs:
-    case TLType::MessagesDialogsNotModified:
-        _offsets = TgObject();
-        break;
-    case TLType::MessagesDialogsSlice:
-        _offsets = TgClient::getDialogsOffsets(data);
-        break;
-    }
-
+QList<TgObject> DialogsModel::buildRows(TgObject data)
+{
     TgList dialogsList = data["dialogs"].toList();
     TgList messagesList = data["messages"].toList();
     TgList usersList = data["users"].toList();
@@ -290,27 +524,15 @@ void DialogsModel::messagesGetDialogsResponse(TgObject data, TgLongVariant messa
     mergeGlobalPeers(globalUsers(), usersList);
     mergeGlobalPeers(globalChats(), chatsList);
 
-    if (dialogsList.isEmpty()) {
-        _offsets = TgObject();
-        return;
-    }
+    QList<TgObject> rows;
+    rows.reserve(dialogsList.size());
 
-    QList<TgObject> dialogsRows;
-    dialogsRows.reserve(dialogsList.size());
-
-    QList<TgObject> folders;
-    if (_folders)
-        folders = _folders->folders();
+    const QList<TgObject> folders = _folders ? _folders->folders() : QList<TgObject>();
 
     for (qint32 i = 0; i < dialogsList.size(); ++i) {
         TgObject lastDialog = dialogsList[i].toMap();
-
-        if (lastDialog["pinned"].toBool()) {
-            _lastPinnedIndex = qMax(_lastPinnedIndex, _dialogs.size() + i);
-        }
-
         TgObject lastDialogPeer = lastDialog["peer"].toMap();
-        TgInt lastMessageId = lastDialog["top_message"].toInt();
+        qint32 lastMessageId = lastDialog["top_message"].toInt();
 
         TgObject lastMessage;
         TgObject lastPeer;
@@ -341,7 +563,6 @@ void DialogsModel::messagesGetDialogsResponse(TgObject data, TgLongVariant messa
 
         TgObject fromId = lastMessage["from_id"].toMap();
         TgObject messageSender;
-
         if (TgClient::isUser(fromId)) for (qint32 j = 0; j < usersList.size(); ++j) {
             TgObject peer = usersList[j].toMap();
             if (TgClient::peersEqual(peer, fromId)) {
@@ -357,29 +578,192 @@ void DialogsModel::messagesGetDialogsResponse(TgObject data, TgLongVariant messa
             }
         }
 
-        dialogsRows.append(createRow(lastDialog, lastPeer, lastMessage, messageSender, folders, usersList, chatsList));
+        TgObject row = createRow(lastDialog, lastPeer, lastMessage, messageSender, folders, usersList, chatsList);
+        if (_avatarDownloader) {
+            TgObject peer = row["peer"].toMap();
+            TgObject photo = peer["photo"].toMap();
+            if (GETID(photo) != 0) {
+                const QString avatarPath = _avatarDownloader->cachedAvatarPath(peer);
+                if (!avatarPath.isEmpty())
+                    row["avatar"] = avatarPath;
+            }
+        }
+        rows.append(row);
+    }
+    return rows;
+}
+
+void DialogsModel::messagesGetDialogsResponse(TgObject data, TgLongVariant messageId)
+{
+    QMutexLocker lock(&_mutex);
+
+    if (_requestId != messageId)
+        return;
+
+    const RequestKind kind = _requestKind;
+    const bool hadCache = _cacheLoaded;
+    _requestId = 0;
+    _requestKind = RequestNone;
+
+    TgList dialogsList = data["dialogs"].toList();
+    if (dialogsList.isEmpty()) {
+        _offsets = TgObject();
+        if (kind == RequestHead) {
+            _headTimer.start(120000);
+        } else {
+            _cacheComplete = true;
+            scheduleCacheSave();
+        }
+        return;
     }
 
-    beginInsertRows(QModelIndex(), _dialogs.size(), _dialogs.size() + dialogsRows.size() - 1);
-    _dialogs.append(dialogsRows);
-    endInsertRows();
+    const QList<TgObject> rows = buildRows(data);
+    if (rows.isEmpty())
+        return;
+
+    if (kind == RequestHead) {
+        QSet<QString> existingPeerIds;
+        for (qint32 i = 0; i < _dialogs.size(); ++i) {
+            const TgObject peer = _dialogs[i]["peer"].toMap();
+            existingPeerIds.insert(QString::number(TgClient::commonPeerType(peer).toLongLong()) + QLatin1Char(':')
+                                   + QString::number(TgClient::getPeerId(peer).toLongLong()));
+        }
+
+        QList<TgObject> newRows;
+        for (qint32 i = 0; i < rows.size(); ++i) {
+            const TgObject peer = rows[i]["peer"].toMap();
+            const QString key = QString::number(TgClient::commonPeerType(peer).toLongLong()) + QLatin1Char(':')
+                    + QString::number(TgClient::getPeerId(peer).toLongLong());
+            bool found = existingPeerIds.contains(key);
+            if (found) {
+                for (qint32 j = 0; j < _dialogs.size(); ++j) {
+                    if (samePeer(_dialogs[j]["peer"].toMap(), peer)) {
+                        TgObject merged = rows[i];
+                        merged["pinned"] = _dialogs[j]["pinned"];
+                        _dialogs[j] = merged;
+                        emit dataChanged(index(j), index(j));
+                        break;
+                    }
+                }
+            } else {
+                newRows.append(rows[i]);
+                existingPeerIds.insert(key);
+            }
+        }
+
+        if (!newRows.isEmpty()) {
+            beginInsertRows(QModelIndex(), 0, newRows.size() - 1);
+            for (qint32 i = newRows.size() - 1; i >= 0; --i)
+                _dialogs.prepend(newRows[i]);
+            endInsertRows();
+        }
+
+        _lastPinnedIndex = -1;
+        for (qint32 i = 0; i < _dialogs.size(); ++i) {
+            if (_dialogs[i]["pinned"].toBool())
+                _lastPinnedIndex = i;
+        }
+
+        _cacheLoaded = true;
+        _cacheUserId = _userId.toLongLong();
+        if (_avatarDownloader) {
+            TgList usersList = data["users"].toList();
+            TgList chatsList = data["chats"].toList();
+            for (qint32 i = 0; i < usersList.size(); ++i)
+                _avatarDownloader->downloadAvatar(usersList[i].toMap());
+            for (qint32 i = 0; i < chatsList.size(); ++i)
+                _avatarDownloader->downloadAvatar(chatsList[i].toMap());
+        }
+
+        const int totalCount = data["count"].toInt();
+        if (hadCache && _cacheComplete) {
+            _offsets = TgObject();
+            scheduleCacheSave();
+            _headTimer.start(120000);
+            return;
+        }
+
+        if (GETID(data) == TLType::MessagesDialogsSlice
+                && dialogsList.size() >= 100
+                && !(totalCount > 0 && _dialogs.size() >= totalCount)) {
+            _offsets = TgClient::getDialogsOffsets(data);
+            _cacheComplete = false;
+            scheduleCacheSave();
+            _fetchTimer.start(300);
+        } else {
+            _offsets = TgObject();
+            _cacheComplete = true;
+            scheduleCacheSave();
+            _headTimer.start(120000);
+        }
+        return;
+    }
+
+    if (_dialogs.isEmpty())
+        loadCache(_userId.toLongLong());
+
+    switch (GETID(data)) {
+    case TLType::MessagesDialogs:
+    case TLType::MessagesDialogsNotModified:
+        _offsets = TgObject();
+        break;
+    case TLType::MessagesDialogsSlice:
+        _offsets = TgClient::getDialogsOffsets(data);
+        break;
+    }
+
+    const int totalCount = data["count"].toInt();
+    if (GETID(data) != TLType::MessagesDialogsSlice
+            || dialogsList.size() < 100
+            || (totalCount > 0 && _dialogs.size() + rows.size() >= totalCount)) {
+        _offsets = TgObject();
+        _cacheComplete = true;
+    }
+
+    QList<TgObject> additions;
+    for (qint32 i = 0; i < rows.size(); ++i) {
+        bool exists = false;
+        for (qint32 j = 0; j < _dialogs.size(); ++j) {
+            if (samePeer(_dialogs[j]["peer"].toMap(), rows[i]["peer"].toMap())) {
+                exists = true;
+                break;
+            }
+        }
+        if (!exists)
+            additions.append(rows[i]);
+    }
+
+    if (!additions.isEmpty()) {
+        beginInsertRows(QModelIndex(), _dialogs.size(), _dialogs.size() + additions.size() - 1);
+        _dialogs.append(additions);
+        endInsertRows();
+    }
+
+    _cacheLoaded = true;
+    _cacheUserId = _userId.toLongLong();
+    scheduleCacheSave();
 
     if (_avatarDownloader) {
-        for (qint32 i = 0; i < usersList.size(); ++i) {
+        TgList usersList = data["users"].toList();
+        TgList chatsList = data["chats"].toList();
+        for (qint32 i = 0; i < usersList.size(); ++i)
             _avatarDownloader->downloadAvatar(usersList[i].toMap());
-        }
-        for (qint32 i = 0; i < chatsList.size(); ++i) {
+        for (qint32 i = 0; i < chatsList.size(); ++i)
             _avatarDownloader->downloadAvatar(chatsList[i].toMap());
-        }
     }
 
-    if (canFetchMoreDownwards())
-        fetchMoreDownwards();
+    if (_cacheComplete || !canFetchMoreDownwards()) {
+        _offsets = TgObject();
+        _cacheComplete = true;
+        scheduleCacheSave();
+        _headTimer.start(120000);
+    } else {
+        _fetchTimer.start(300);
+    }
 }
 
 void DialogsModel::handleDialogMessage(TgObject &row, TgObject message, TgObject messageSender, TgList users, TgList chats)
 {
-    //TODO 12-hour format
     row["messageTime"] = QDateTime::fromTime_t(qMax(message["date"].toInt(), message["edit_date"].toInt())).toString("hh:mm");
 
     QString messageSenderName;
@@ -411,8 +795,6 @@ void DialogsModel::handleDialogMessage(TgObject &row, TgObject message, TgObject
         if (!messageText.isEmpty()) {
             afterMessageText += ", ";
         }
-
-        //TODO attachment type
         afterMessageText += tr("Attachment");
     }
     messageText += afterMessageText;
@@ -436,28 +818,23 @@ TgObject DialogsModel::createRow(TgObject dialog, TgObject peer, TgObject messag
     row["peerBytes"] = qSerialize(inputPeer);
 
     TgList dialogFolders;
-
     for (qint32 j = 0; j < folders.size(); ++j) {
         if (FoldersModel::matchesFilter(folders[j], inputPeer)) {
             dialogFolders << j;
         }
     }
-
     row["folders"] = dialogFolders;
 
-    //TODO typing status
     if (TgClient::isUser(peer)) {
         row["title"] = QString(peer["first_name"].toString() + " " + peer["last_name"].toString());
-        row["tooltip"] = tr("user"); //TODO last seen and online
+        row["tooltip"] = tr("user");
     } else {
         row["title"] = peer["title"].toString();
-
         QString tooltip = TgClient::isChannel(peer) ? tr("channel") : tr("chat");
         if (!peer["participants_count"].isNull()) {
             QString count = peer["participants_count"].toString();
             tooltip = TgClient::isChannel(peer) ? tr("%1 subscribers").arg(count) : tr("%1 members").arg(count);
         }
-
         row["tooltip"] = tooltip;
     }
 
@@ -471,17 +848,27 @@ TgObject DialogsModel::createRow(TgObject dialog, TgObject peer, TgObject messag
     return row;
 }
 
+void DialogsModel::handleCacheCleared()
+{
+    QMutexLocker lock(&_mutex);
+
+    for (qint32 i = 0; i < _dialogs.size(); ++i) {
+        if (_dialogs[i]["avatar"].toString().isEmpty())
+            continue;
+        _dialogs[i]["avatar"] = QString();
+        emit dataChanged(index(i), index(i));
+    }
+}
+
 void DialogsModel::avatarDownloaded(TgLongVariant photoId, QString filePath)
 {
     QMutexLocker lock(&_mutex);
 
     for (qint32 i = 0; i < _dialogs.size(); ++i) {
-        TgObject dialog = _dialogs[i];
-
-        if (dialog["photoId"] != photoId) {
+        if (_dialogs[i]["photoId"] != photoId)
             continue;
-        }
 
+        TgObject dialog = _dialogs[i];
         dialog["avatar"] = filePath;
         _dialogs[i] = dialog;
 
@@ -492,8 +879,17 @@ void DialogsModel::avatarDownloaded(TgLongVariant photoId, QString filePath)
 
 void DialogsModel::refresh()
 {
-    resetState();
-    fetchMoreDownwards();
+    QMutexLocker lock(&_mutex);
+
+    if (!_client || !_client->isAuthorized())
+        return;
+
+    _requestId = 0;
+    _requestKind = RequestNone;
+    _offsets = TgObject();
+    _offsets["_start"] = true;
+    _fetchTimer.stop();
+    fetchLatestDialogs();
 }
 
 bool DialogsModel::inFolder(qint32 index, qint32 folderIndex)
@@ -524,7 +920,6 @@ void DialogsModel::gotMessageUpdate(TgObject update, TgLongVariant messageId)
     switch (ID(update)) {
     case TLType::UpdateShortSentMessage:
     {
-        // Synthetic update from MessagesModel for our outgoing message.
         if (ID(update["peer_id"].toMap()) == 0)
             return;
         peerId = update["peer_id"].toMap();
@@ -552,15 +947,14 @@ void DialogsModel::gotMessageUpdate(TgObject update, TgLongVariant messageId)
 
     qint32 rowIndex = -1;
     for (qint32 i = 0; i < _dialogs.size(); ++i) {
-        if (TgClient::peersEqual(_dialogs[i]["peer"].toMap(), peerId)) {
+        if (samePeer(_dialogs[i]["peer"].toMap(), peerId)) {
             rowIndex = i;
             break;
         }
     }
 
     if (rowIndex == -1) {
-        if (_offsets.isEmpty())
-            refresh();
+        refreshLatestDialogsScheduled();
         return;
     }
 
@@ -578,10 +972,10 @@ void DialogsModel::gotMessageUpdate(TgObject update, TgLongVariant messageId)
     emit dataChanged(index(rowIndex), index(rowIndex));
 
     prepareNotification(_dialogs[rowIndex]);
+    scheduleCacheSave();
 
-    if (_dialogs[rowIndex]["pinned"].toBool()) {
+    if (_dialogs[rowIndex]["pinned"].toBool())
         return;
-    }
 
     if (beginMoveRows(QModelIndex(), rowIndex, rowIndex, QModelIndex(), _lastPinnedIndex + 1)) {
         _dialogs.insert(_lastPinnedIndex + 1, _dialogs.takeAt(rowIndex));
@@ -591,6 +985,11 @@ void DialogsModel::gotMessageUpdate(TgObject update, TgLongVariant messageId)
 
 void DialogsModel::gotUpdate(TgObject update, TgLongVariant messageId, TgList users, TgList chats, qint32 date, qint32 seq, qint32 seqStart)
 {
+    Q_UNUSED(messageId);
+    Q_UNUSED(date);
+    Q_UNUSED(seq);
+    Q_UNUSED(seqStart);
+
     QMutexLocker lock(&_mutex);
 
     if (!_client)
@@ -604,29 +1003,29 @@ void DialogsModel::gotUpdate(TgObject update, TgLongVariant messageId, TgList us
     case TLType::UpdateNewChannelMessage:
     {
         TgObject message = update["message"].toMap();
-
         qint32 rowIndex = -1;
         for (qint32 i = 0; i < _dialogs.size(); ++i) {
-            if (TgClient::peersEqual(_dialogs[i]["peer"].toMap(), message["peer_id"].toMap())) {
+            if (samePeer(_dialogs[i]["peer"].toMap(), message["peer_id"].toMap())) {
                 rowIndex = i;
                 break;
             }
         }
 
         if (rowIndex == -1) {
-            if (_offsets.isEmpty())
-                refresh();
+            refreshLatestDialogsScheduled();
             return;
         }
 
-        TgObject sender = findPeerForMessage(message, _dialogs[rowIndex]["peer"].toMap());
+        TgObject sender = findGlobalPeerById(TgClient::getPeerId(message["from_id"].toMap()).toLongLong());
+        if (ID(sender) == 0)
+            sender = _dialogs[rowIndex]["peer"].toMap();
         bool messageOut = message["out"].toBool();
         if (!messageOut) {
             TgObject fromId = message["from_id"].toMap();
-            if (TgClient::isUser(fromId) && TgClient::getPeerId(fromId) == _client->getUserId())
+            if (TgClient::isUser(fromId) && TgClient::getPeerId(fromId) == _client->getUserId().toLongLong())
                 messageOut = true;
         }
-        if (!messageOut && ID(sender) != 0 && TgClient::getPeerId(sender) == _client->getUserId())
+        if (!messageOut && ID(sender) != 0 && TgClient::getPeerId(sender) == _client->getUserId().toLongLong())
             messageOut = true;
         message["out"] = messageOut;
 
@@ -635,40 +1034,40 @@ void DialogsModel::gotUpdate(TgObject update, TgLongVariant messageId, TgList us
         emit dataChanged(index(rowIndex), index(rowIndex));
 
         prepareNotification(_dialogs[rowIndex]);
+        scheduleCacheSave();
 
-        if (_dialogs[rowIndex]["pinned"].toBool()) {
+        if (_dialogs[rowIndex]["pinned"].toBool())
             return;
-        }
 
         if (beginMoveRows(QModelIndex(), rowIndex, rowIndex, QModelIndex(), _lastPinnedIndex + 1)) {
             _dialogs.insert(_lastPinnedIndex + 1, _dialogs.takeAt(rowIndex));
             endMoveRows();
         }
-
         break;
     }
     case TLType::UpdateEditMessage:
     case TLType::UpdateEditChannelMessage:
     {
         TgObject message = update["message"].toMap();
-
         qint32 rowIndex = -1;
         for (qint32 i = 0; i < _dialogs.size(); ++i) {
-            if (TgClient::peersEqual(_dialogs[i]["peer"].toMap(), message["peer_id"].toMap())) {
+            if (samePeer(_dialogs[i]["peer"].toMap(), message["peer_id"].toMap())) {
                 rowIndex = i;
                 break;
             }
         }
-
         if (rowIndex == -1)
             return;
         if (_dialogs[rowIndex]["topMessageId"].toInt() != message["id"].toInt())
             return;
 
-        TgObject sender = findPeerForMessage(message, _dialogs[rowIndex]["peer"].toMap());
+        TgObject sender = findGlobalPeerById(TgClient::getPeerId(message["from_id"].toMap()).toLongLong());
+        if (ID(sender) == 0)
+            sender = _dialogs[rowIndex]["peer"].toMap();
         message["out"] = message["out"].toBool();
         handleDialogMessage(_dialogs[rowIndex], message, sender, globalUsers(), globalChats());
         emit dataChanged(index(rowIndex), index(rowIndex));
+        scheduleCacheSave();
         break;
     }
     case TLType::UpdateDeleteMessages:
@@ -678,7 +1077,7 @@ void DialogsModel::gotUpdate(TgObject update, TgLongVariant messageId, TgList us
             const int topMessageId = _dialogs[i]["topMessageId"].toInt();
             for (qint32 j = 0; j < ids.size(); ++j) {
                 if (ids[j].toInt() == topMessageId) {
-                    refresh();
+                    refreshLatestDialogsScheduled();
                     return;
                 }
             }
@@ -696,7 +1095,7 @@ void DialogsModel::gotUpdate(TgObject update, TgLongVariant messageId, TgList us
             const int topMessageId = _dialogs[i]["topMessageId"].toInt();
             for (qint32 j = 0; j < ids.size(); ++j) {
                 if (ids[j].toInt() == topMessageId) {
-                    refresh();
+                    refreshLatestDialogsScheduled();
                     return;
                 }
             }

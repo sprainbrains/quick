@@ -112,6 +112,8 @@ public slots:
     void cancelUpload();
 
     void gotMessageUpdate(TgObject update, TgLongVariant messageId);
+    void handleMessageChanged(TgLongVariant oldMsg, TgLongVariant newMsg);
+    void handleDisconnected();
     void gotUpdate(TgObject update, TgLongVariant messageId, TgList users, TgList chats, qint32 date, qint32 seq, qint32 seqStart);
 
     bool canFetchMoreDownwards() const;

@@ -26,6 +26,8 @@
 #include "currentuserinfo.h"
 #include "platformutils.h"
 #include "proxymanager.h"
+#include "cachemanager.h"
+#include "crashhandler.h"
 #include <QSystemSemaphore>
 #include <QSharedMemory>
 #include <QLocale>
@@ -45,6 +47,7 @@
 
 KG_MAIN_EXPORT int main(int argc, char *argv[])
 {
+    installCrashHandler();
     //TODO OpenGL acceleration
     //Causes some crashes on Windows, Symbian 9.2-9.3?, research it
     //Requires custom fonts, but they can't be install on iOS
@@ -122,12 +125,14 @@ KG_MAIN_EXPORT int main(int argc, char *argv[])
 
     //TODO show status pane without button group on Symbian
     ProxyManager proxyManager;
+    CacheManager cacheManager;
     QmlApplicationViewer viewer;
     viewer.setOrientation(QmlApplicationViewer::ScreenOrientationAuto);
     viewer.rootContext()->setContextProperty("kutegramVersion", KG_APPLICATION::applicationVersion());
     viewer.rootContext()->setContextProperty("kutegramPlatform", systemName());
     viewer.rootContext()->setContextProperty("platformUtils", new PlatformUtils(&viewer));
     viewer.rootContext()->setContextProperty("proxyManager", &proxyManager);
+    viewer.rootContext()->setContextProperty("cacheManager", &cacheManager);
     qreal kgScaling = QFontMetrics(app.font()).height() / 14.0f;
 #if defined(KUTEGRAM_MOBILE) && QT_VERSION >= 0x050000
     if (QScreen *screen = QGuiApplication::primaryScreen()) {

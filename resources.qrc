@@ -91,6 +91,7 @@
         <file>qml/control/PageHeader.qml</file>
         <file>qml/proxy/ProxyPage.qml</file>
         <file>qml/settings/SettingsPage.qml</file>
+        <file>qml/settings/DataPage.qml</file>
         <file>kutegramquick_small.png</file>
         <file>kutegramquick_pigler.png</file>
     </qresource>

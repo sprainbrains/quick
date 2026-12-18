@@ -79,6 +79,19 @@ Item {
         settingsPage.openPage();
     }
 
+    function openDataSettings() {
+        cacheManager.refresh();
+        dataPage.openPage();
+    }
+
+    function clearAllCaches() {
+        globalAvatarDownloader.clearCache();
+        mainScreen.clearCache();
+        cacheManager.clearCache();
+        cacheManager.refresh();
+        snackBar.text = qsTr("Cache cleared.");
+    }
+
     function openProxyLink(link) {
         var parsed = proxyManager.parseProxyLink(link);
         if (parsed.valid)
@@ -213,6 +226,9 @@ Item {
             else if (errorMessage == "CODE_INVALID" || errorMessage == "CODE_EMPTY") {
                 snackBar.text = qsTr("You have entered an invalid recovery code.");
             }
+            else if (errorMessage.indexOf("FLOOD_WAIT_") == 0) {
+                snackBar.text = qsTr("Too many requests. Please wait %1 seconds.").arg(errorMessage.substring(11));
+            }
             else {
                 snackBar.text = qsTr("RPC error occured: %1 (%2)").arg(errorMessage).arg(errorCode);
             }
@@ -303,6 +319,13 @@ Item {
         id: proxyPage
         anchors.fill: parent
         z: 20
+    }
+
+    DataPage {
+        id: dataPage
+        anchors.fill: parent
+        z: 20
+        onClearRequested: root.clearAllCaches()
     }
 
     Spinner {

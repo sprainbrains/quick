@@ -4,6 +4,8 @@
 #include <QAbstractListModel>
 #include <QVariant>
 #include <QMutex>
+#include <QTimer>
+#include <QSet>
 #include "tgclient.h"
 #include "avatardownloader.h"
 #include "foldersmodel.h"
@@ -16,6 +18,12 @@ class DialogsModel : public QAbstractListModel
     Q_PROPERTY(QObject* folders READ folders WRITE setFolders)
 
 private:
+    enum RequestKind {
+        RequestNone = 0,
+        RequestPaginate,
+        RequestHead
+    };
+
     QMutex _mutex;
     QList<TgObject> _dialogs;
 
@@ -23,12 +31,20 @@ private:
     TgLongVariant _userId;
 
     TgLongVariant _requestId;
+    RequestKind _requestKind;
     TgObject _offsets;
 
     AvatarDownloader* _avatarDownloader;
 
     FoldersModel* _folders;
     qint32 _lastPinnedIndex;
+
+    QTimer _fetchTimer;
+    QTimer _headTimer;
+    QTimer _saveTimer;
+    qint64 _cacheUserId;
+    bool _cacheLoaded;
+    bool _cacheComplete;
 
     enum DialogRoles {
         TitleRole = Qt::UserRole + 1,
@@ -65,6 +81,15 @@ public:
     void handleDialogMessage(TgObject &row, TgObject message, TgObject messageSender, TgList users, TgList chats);
     void prepareNotification(TgObject row);
 
+    void loadCache(qint64 userId);
+    void saveCache();
+    void scheduleCacheSave();
+    QString cacheFilePath() const;
+    QList<TgObject> buildRows(TgObject data);
+    void fetchLatestDialogs();
+    void scheduleHeadRefresh();
+    static bool samePeer(const TgObject &a, const TgObject &b);
+
 signals:
     void sendNotification(qint64 peerId, QString peerName, QString senderName, QString text, bool silent);
 
@@ -72,11 +97,18 @@ public slots:
     void authorized(TgLongVariant userId);
     void messagesGetDialogsResponse(TgObject data, TgLongVariant messageId);
     void avatarDownloaded(TgLongVariant photoId, QString filePath);
+    void handleMessageChanged(TgLongVariant oldMsg, TgLongVariant newMsg);
+    void handleRpcError(qint32 errorCode, QString errorMessage, TgLongVariant messageId);
+    void handleCacheCleared();
+    void handleDisconnected();
 
     void refresh();
+    Q_INVOKABLE void clearCache();
 
     bool canFetchMoreDownwards() const;
     void fetchMoreDownwards();
+    void fetchMoreDownwardsScheduled();
+    void refreshLatestDialogsScheduled();
 
     void foldersChanged(QList<TgObject> folders);
     bool inFolder(qint32 index, qint32 folderIndex);

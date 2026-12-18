@@ -47,6 +47,7 @@ signals:
 public slots:
     void authorized(TgLongVariant userId);
     void messagesGetDialogFiltersResponse(TgVector data, TgLongVariant messageId);
+    void handleDisconnected();
 
     void refresh();
 

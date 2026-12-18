@@ -11,6 +11,10 @@ Item {
 
     signal proxyLinkRequested(string link)
 
+    function clearCache() {
+        dialogsModel.clearCache();
+    }
+
     states: [
         State {
             name: "MENU"
