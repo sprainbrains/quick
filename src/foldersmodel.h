@@ -4,6 +4,7 @@
 #include <QAbstractListModel>
 #include <QVariant>
 #include <QMutex>
+#include <QSet>
 #include "tgclient.h"
 
 class FoldersModel : public QAbstractListModel
@@ -24,6 +25,11 @@ private:
     TgLongVariant _requestId;
     bool _loading;
     int _revision;
+    int _matcherRevision;
+    QList<QSet<quint64> > _includeSets;
+    QList<QSet<quint64> > _excludeSets;
+    QList<TgObject> _compiledFilters;
+    void rebuildMatchers();
 
     enum FolderRoles {
         TitleRole = Qt::UserRole + 1,
@@ -74,6 +80,7 @@ public slots:
     void fetchMoreDownwards();
 
     static bool matchesFilter(TgObject filter, TgObject peer);
+    bool matchesFilterIndex(qint32 folderIndex, TgObject peer);
 
 };
 

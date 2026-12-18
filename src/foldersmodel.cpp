@@ -17,6 +17,7 @@ FoldersModel::FoldersModel(QObject *parent)
     , _requestId(0)
     , _loading(false)
     , _revision(0)
+    , _matcherRevision(-1)
 {
 #if QT_VERSION < 0x050000
     setRoleNames(roleNames());
@@ -172,6 +173,15 @@ void FoldersModel::setClient(QObject *client)
     connect(_client, SIGNAL(authorized(TgLongVariant)), this, SLOT(authorized(TgLongVariant)));
     connect(_client, SIGNAL(vectorDialogFilterResponse(TgVector,TgLongVariant)), this, SLOT(messagesGetDialogFiltersResponse(TgVector,TgLongVariant)));
     connect(_client, SIGNAL(disconnected(bool)), this, SLOT(handleDisconnected()));
+
+    const qint64 savedUserId = _client->getUserId().toLongLong();
+    if (savedUserId != 0) {
+        _userId = savedUserId;
+        loadCache(savedUserId);
+        if (_folders.isEmpty())
+            seedDefaultFolder();
+        setLoading(true);
+    }
 }
 
 QObject* FoldersModel::client() const
@@ -370,6 +380,95 @@ TgObject FoldersModel::createRow(TgObject filter)
     filter["icon"] = QString("../../img/filters/" + icon);
 
     return filter;
+}
+
+static quint64 folderPeerKey(TgObject peer)
+{
+    return (quint64(TgClient::getPeerId(peer).toLongLong()) << 2)
+            | quint64(TgClient::commonPeerType(peer).toLongLong() & 3);
+}
+
+void FoldersModel::rebuildMatchers()
+{
+    _includeSets.clear();
+    _excludeSets.clear();
+    _compiledFilters.clear();
+    _includeSets.reserve(_folders.size());
+    _excludeSets.reserve(_folders.size());
+    _compiledFilters.reserve(_folders.size());
+
+    for (qint32 i = 0; i < _folders.size(); ++i) {
+        const TgObject filter = _folders.at(i);
+        _compiledFilters.append(filter);
+        QSet<quint64> includeSet;
+        QSet<quint64> excludeSet;
+        const TgList includePeers = filter["include_peers"].toList();
+        for (qint32 j = 0; j < includePeers.size(); ++j)
+            includeSet.insert(folderPeerKey(includePeers.at(j).toMap()));
+        const TgList excludePeers = filter["exclude_peers"].toList();
+        for (qint32 j = 0; j < excludePeers.size(); ++j)
+            excludeSet.insert(folderPeerKey(excludePeers.at(j).toMap()));
+        _includeSets.append(includeSet);
+        _excludeSets.append(excludeSet);
+    }
+    _matcherRevision = _revision;
+}
+
+bool FoldersModel::matchesFilterIndex(qint32 folderIndex, TgObject peer)
+{
+    if (folderIndex < 0 || folderIndex >= _folders.size())
+        return true;
+
+    if (_matcherRevision != _revision || _compiledFilters.size() != _folders.size())
+        rebuildMatchers();
+
+    if (folderIndex >= _compiledFilters.size())
+        return true;
+
+    const TgObject filter = _compiledFilters.at(folderIndex);
+    if (GETID(filter) == TLType::DialogFilterDefault)
+        return true;
+
+    const quint64 key = folderPeerKey(peer);
+    if (_includeSets.at(folderIndex).contains(key))
+        return true;
+
+    if (GETID(filter) == TLType::DialogFilterChatlist)
+        return false;
+
+    if (_excludeSets.at(folderIndex).contains(key))
+        return false;
+
+    if (filter["exclude_muted"].toBool() && peer["notify_settings"].toMap()["silent"].toBool())
+        return false;
+
+    if (filter["exclude_read"].toBool() && !peer["unread_mark"].toBool()
+            && !peer["unread_count"].toBool()
+            && !peer["unread_mentions_count"].toBool()
+            && !peer["unread_reactions_count"].toBool()
+            && !peer["unread_poll_votes_count"].toBool()) {
+        return false;
+    }
+
+    if (filter["exclude_archived"].toBool() && peer["folder_id"].toBool())
+        return false;
+
+    if (filter["contacts"].toBool() && TgClient::isUser(peer) && peer["contact"].toBool())
+        return true;
+
+    if (filter["non_contacts"].toBool() && TgClient::isUser(peer) && !peer["contact"].toBool())
+        return true;
+
+    if (filter["groups"].toBool() && TgClient::isGroup(peer))
+        return true;
+
+    if (filter["broadcasts"].toBool() && TgClient::isChannel(peer))
+        return true;
+
+    if (filter["bots"].toBool() && TgClient::isUser(peer) && peer["bot"].toBool())
+        return true;
+
+    return false;
 }
 
 bool FoldersModel::matchesFilter(TgObject filter, TgObject peer)

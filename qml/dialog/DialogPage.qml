@@ -30,24 +30,31 @@ Rectangle {
             id: dialogsView
             width: folderSlide.width
             height: folderSlide.height
-            cacheBuffer: pageRoot.height
-
+            cacheBuffer: Math.max(0, pageRoot.height)
             clip: true
-
             boundsBehavior: Flickable.StopAtBounds
 
-            onMovementEnded: {
-                if (atYEnd && dialogsModel.canFetchMoreDownwards()) {
-                    dialogsModel.fetchMoreDownwards();
-                }
+            property int folderPosition: index
+            property int folderIdx: folderIndex
+            property int foldersRevision: foldersModel.revision
+
+            DialogFolderModel {
+                id: folderDialogs
+                source: dialogsModel
+                folderIndex: dialogsView.folderIdx
             }
 
-            model: dialogsModel
+            model: folderDialogs
+
+            onFoldersRevisionChanged: folderDialogs.refreshFilter()
+
+            onMovementEnded: {
+                if (atYEnd && dialogsModel.canFetchMoreDownwards())
+                    dialogsModel.fetchMoreDownwards();
+            }
 
             delegate: DialogItem {
                 width: dialogsView.width
-                visible: foldersModel.revision >= 0 && dialogsModel.inFolder(index, folderIndex)
-                height: visible ? 40 * kgScaling : 0
             }
         }
     }

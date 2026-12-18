@@ -103,6 +103,7 @@ SOURCES +=  \
     src/main.cpp \
     src/crashhandler.cpp \
     src/dialogsmodel.cpp \
+    src/dialogfoldermodel.cpp \
     src/messagesmodel.cpp \
     src/avatardownloader.cpp \
     src/foldersmodel.cpp \
@@ -114,6 +115,7 @@ SOURCES +=  \
 
 HEADERS += \
     src/dialogsmodel.h \
+    src/dialogfoldermodel.h \
     src/messagesmodel.h \
     src/avatardownloader.h \
     src/foldersmodel.h \

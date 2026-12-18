@@ -244,9 +244,6 @@ void DialogsModel::setClient(QObject *client)
 
     if (!_client) return;
 
-    if (_client->hasSession())
-        setLoading(true);
-
     connect(_client, SIGNAL(authorized(TgLongVariant)), this, SLOT(authorized(TgLongVariant)));
     connect(_client, SIGNAL(messagesDialogsResponse(TgObject,TgLongVariant)), this, SLOT(messagesGetDialogsResponse(TgObject,TgLongVariant)));
     connect(_client, SIGNAL(gotUpdate(TgObject,TgLongVariant,TgList,TgList,qint32,qint32,qint32)), this, SLOT(gotUpdate(TgObject,TgLongVariant,TgList,TgList,qint32,qint32,qint32)));
@@ -254,6 +251,13 @@ void DialogsModel::setClient(QObject *client)
     connect(_client, SIGNAL(messageChanged(TgLongVariant,TgLongVariant)), this, SLOT(handleMessageChanged(TgLongVariant,TgLongVariant)));
     connect(_client, SIGNAL(rpcError(qint32,QString,TgLongVariant)), this, SLOT(handleRpcError(qint32,QString,TgLongVariant)));
     connect(_client, SIGNAL(disconnected(bool)), this, SLOT(handleDisconnected()));
+
+    const qint64 savedUserId = _client->getUserId().toLongLong();
+    if (savedUserId != 0) {
+        _userId = savedUserId;
+        loadCache(savedUserId);
+        setLoading(true);
+    }
 }
 
 QObject* DialogsModel::client() const
@@ -341,8 +345,19 @@ void DialogsModel::loadCache(qint64 userId)
         row["messageSenderName"] = row["messageSenderName"].toString().left(64);
         row["folderRevision"] = -1;
 
-        if (row["avatar"].toString().isEmpty() && _avatarDownloader) {
-            const QString avatarPath = _avatarDownloader->cachedAvatarPath(peer);
+        if (row["avatar"].toString().isEmpty()) {
+            QString avatarPath;
+            if (_avatarDownloader)
+                avatarPath = _avatarDownloader->cachedAvatarPath(peer);
+            if (avatarPath.isEmpty() && _client) {
+                const qint64 photoId = peer["photo"].toMap()["photo_id"].toLongLong();
+                if (photoId) {
+                    const QString fileName = _client->sessionDirectory().absoluteFilePath(
+                                QStringLiteral("Kutegram_avatars/") + QString::number(photoId) + QStringLiteral(".jpg.png"));
+                    if (QFile::exists(fileName))
+                        avatarPath = QStringLiteral("file:///") + fileName;
+                }
+            }
             if (!avatarPath.isEmpty())
                 row["avatar"] = avatarPath;
         }
@@ -968,7 +983,7 @@ bool DialogsModel::folderContains(qint32 row, qint32 folderIndex)
         membership.clear();
         const TgObject peer = stored["peer"].toMap();
         for (qint32 j = 0; j < folders.size(); ++j)
-            membership.append(FoldersModel::matchesFilter(folders.at(j), peer));
+            membership.append(_folders->matchesFilterIndex(j, peer));
         stored["folders"] = membership;
         stored["folderRevision"] = revision;
     }

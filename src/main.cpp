@@ -27,6 +27,7 @@
 #include "platformutils.h"
 #include "proxymanager.h"
 #include "cachemanager.h"
+#include "dialogfoldermodel.h"
 #include "crashhandler.h"
 #include <QSystemSemaphore>
 #include <QSharedMemory>
@@ -117,6 +118,7 @@ KG_MAIN_EXPORT int main(int argc, char *argv[])
 
     TgClient::registerQML();
     qmlRegisterType<DialogsModel>("Kutegram", 1, 0, "DialogsModel");
+    qmlRegisterType<DialogFolderModel>("Kutegram", 1, 0, "DialogFolderModel");
     qmlRegisterType<MessagesModel>("Kutegram", 1, 0, "MessagesModel");
     qmlRegisterType<AvatarDownloader>("Kutegram", 1, 0, "AvatarDownloader");
     qmlRegisterType<FoldersModel>("Kutegram", 1, 0, "FoldersModel");
