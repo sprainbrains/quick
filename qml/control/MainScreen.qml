@@ -9,6 +9,8 @@ Item {
     id: mainScreen
     state: "MENU"
 
+    property bool dialogsLoading: dialogsModel.count === 0 && dialogsModel.loading
+
     signal proxyLinkRequested(string link)
 
     function clearCache() {

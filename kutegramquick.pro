@@ -1,6 +1,6 @@
 TARGET = Kutegram
 APPNAME = Kutegram
-VERSION = 1.2.0
+VERSION = 1.5.0
 PKG_VERSION = $$replace(VERSION, ".", ",")
 DEFINES += VERSION=\\\"$$VERSION\\\"
 #DATE = $$system(date /t)

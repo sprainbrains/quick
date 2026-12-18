@@ -26,14 +26,14 @@
     --srcdir=/workspace/quick --dstdir=/workspace/quick-build-aurora-arm32
   ```
 - Результаты:
-  - эмулятор: `/home/sprainbrains/Work/Git/quick-build-aurora/RPMS/moe.crx.Kutegram-1.2.0-1.x86_64.rpm`;
-  - реальное устройство: `/home/sprainbrains/Work/Git/quick-build-aurora-arm32/RPMS/moe.crx.Kutegram-1.2.0-1.armv7hl.rpm`.
+  - эмулятор: `/home/sprainbrains/Work/Git/quick-build-aurora/RPMS/moe.crx.Kutegram-1.5.0-1.x86_64.rpm`;
+  - реальное устройство: `/home/sprainbrains/Work/Git/quick-build-aurora-arm32/RPMS/moe.crx.Kutegram-1.5.0-1.armv7hl.rpm`.
 - Перед установкой каждый RPM подписать и проверить (`apptool sign`, `rpm-validator -p regular`) в его каталоге сборки.
 - Установка на эмулятор **только с `--keepUserData`**, иначе `sfdk deploy` очищает данные приложения (включая сессию Telegram):
   ```bash
   ~/AuroraOS/bin/sfdk -c "device=Aurora OS эмулятор 5.2.1.200" \
     deploy --sdk --silent --keepUserData -- \
-    /home/sprainbrains/Work/Git/quick-build-aurora/RPMS/moe.crx.Kutegram-1.2.0-1.x86_64.rpm
+    /home/sprainbrains/Work/Git/quick-build-aurora/RPMS/moe.crx.Kutegram-1.5.0-1.x86_64.rpm
   ```
 
 ## Пути данных на Авроре

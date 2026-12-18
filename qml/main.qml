@@ -331,7 +331,7 @@ Item {
     Spinner {
         id: startupSpinner
         anchors.centerIn: parent
-        visible: root.authProgress && root.state === "MAIN"
+        visible: root.authProgress && root.state === "MAIN" && !mainScreen.dialogsLoading
         white: false
     }
 

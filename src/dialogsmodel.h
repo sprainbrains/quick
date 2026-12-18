@@ -16,6 +16,8 @@ class DialogsModel : public QAbstractListModel
     Q_PROPERTY(QObject* client READ client WRITE setClient)
     Q_PROPERTY(QObject* avatarDownloader READ avatarDownloader WRITE setAvatarDownloader)
     Q_PROPERTY(QObject* folders READ folders WRITE setFolders)
+    Q_PROPERTY(int count READ count NOTIFY countChanged)
+    Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
 
 private:
     enum RequestKind {
@@ -45,6 +47,8 @@ private:
     qint64 _cacheUserId;
     bool _cacheLoaded;
     bool _cacheComplete;
+    bool _loading;
+    void setLoading(bool loading);
 
     enum DialogRoles {
         TitleRole = Qt::UserRole + 1,
@@ -74,6 +78,9 @@ public:
     void setFolders(QObject *model);
     QObject* folders() const;
 
+    int count() const;
+    bool loading() const;
+
     int rowCount(const QModelIndex& parent = QModelIndex()) const;
     QVariant data(const QModelIndex& index, int role = Qt::DisplayRole) const;
 
@@ -92,6 +99,8 @@ public:
 
 signals:
     void sendNotification(qint64 peerId, QString peerName, QString senderName, QString text, bool silent);
+    void countChanged();
+    void loadingChanged();
 
 public slots:
     void authorized(TgLongVariant userId);

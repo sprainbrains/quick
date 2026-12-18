@@ -79,6 +79,7 @@ DialogsModel::DialogsModel(QObject *parent)
     , _cacheUserId(0)
     , _cacheLoaded(false)
     , _cacheComplete(false)
+    , _loading(false)
 {
 #if QT_VERSION < 0x050000
     setRoleNames(roleNames());
@@ -110,6 +111,24 @@ void DialogsModel::setFolders(QObject *model)
 QObject* DialogsModel::folders() const
 {
     return _folders;
+}
+
+int DialogsModel::count() const
+{
+    return _dialogs.size();
+}
+
+bool DialogsModel::loading() const
+{
+    return _loading;
+}
+
+void DialogsModel::setLoading(bool loading)
+{
+    if (_loading == loading)
+        return;
+    _loading = loading;
+    emit loadingChanged();
 }
 
 void DialogsModel::foldersChanged(QList<TgObject> folders)
@@ -151,6 +170,8 @@ void DialogsModel::resetState()
     _fetchTimer.stop();
     _headTimer.stop();
     _saveTimer.stop();
+    emit countChanged();
+    setLoading(false);
 }
 
 QHash<int, QByteArray> DialogsModel::roleNames() const
@@ -190,6 +211,9 @@ void DialogsModel::setClient(QObject *client)
     resetState();
 
     if (!_client) return;
+
+    if (_client->hasSession())
+        setLoading(true);
 
     connect(_client, SIGNAL(authorized(TgLongVariant)), this, SLOT(authorized(TgLongVariant)));
     connect(_client, SIGNAL(messagesDialogsResponse(TgObject,TgLongVariant)), this, SLOT(messagesGetDialogsResponse(TgObject,TgLongVariant)));
@@ -296,6 +320,7 @@ void DialogsModel::loadCache(qint64 userId)
         beginInsertRows(QModelIndex(), 0, rows.size() - 1);
         _dialogs = rows;
         endInsertRows();
+        emit countChanged();
     }
 
     _cacheUserId = userId;
@@ -437,6 +462,8 @@ void DialogsModel::fetchMoreDownwards()
 
     _requestKind = RequestPaginate;
     _requestId = _client->messagesGetDialogsWithOffsets(_offsets, 100);
+    if (_dialogs.isEmpty())
+        setLoading(true);
 }
 
 void DialogsModel::fetchMoreDownwardsScheduled()
@@ -455,6 +482,8 @@ void DialogsModel::fetchLatestDialogs()
         return;
 
     _requestKind = RequestHead;
+    if (_dialogs.isEmpty())
+        setLoading(true);
     TgObject headOffsets;
     headOffsets["_start"] = true;
     headOffsets["offset_date"] = 0;
@@ -476,6 +505,7 @@ void DialogsModel::handleDisconnected()
     _requestKind = RequestNone;
     _fetchTimer.stop();
     _headTimer.stop();
+    setLoading(false);
 }
 
 void DialogsModel::authorized(TgLongVariant userId)
@@ -491,6 +521,7 @@ void DialogsModel::authorized(TgLongVariant userId)
 
         if (userId.toLongLong() != 0) {
             loadCache(userId.toLongLong());
+            setLoading(true);
             refreshLatestDialogsScheduled();
         }
     } else if (userId.toLongLong() != 0) {
@@ -504,14 +535,23 @@ void DialogsModel::authorized(TgLongVariant userId)
             _headTimer.start(50);
         else
             _headTimer.start(300);
+        setLoading(true);
     }
 }
 
 void DialogsModel::handleRpcError(qint32 errorCode, QString errorMessage, TgLongVariant messageId)
 {
     Q_UNUSED(errorCode);
-    Q_UNUSED(errorMessage);
-    Q_UNUSED(messageId);
+
+    QMutexLocker lock(&_mutex);
+    if (_requestId != messageId)
+        return;
+    if (errorMessage.contains(QStringLiteral("FLOOD_WAIT_")))
+        return;
+
+    _requestId = 0;
+    _requestKind = RequestNone;
+    setLoading(false);
 }
 
 QList<TgObject> DialogsModel::buildRows(TgObject data)
@@ -614,12 +654,15 @@ void DialogsModel::messagesGetDialogsResponse(TgObject data, TgLongVariant messa
             _cacheComplete = true;
             scheduleCacheSave();
         }
+        setLoading(false);
         return;
     }
 
     const QList<TgObject> rows = buildRows(data);
-    if (rows.isEmpty())
+    if (rows.isEmpty()) {
+        setLoading(false);
         return;
+    }
 
     if (kind == RequestHead) {
         QSet<QString> existingPeerIds;
@@ -656,6 +699,7 @@ void DialogsModel::messagesGetDialogsResponse(TgObject data, TgLongVariant messa
             for (qint32 i = newRows.size() - 1; i >= 0; --i)
                 _dialogs.prepend(newRows[i]);
             endInsertRows();
+            emit countChanged();
         }
 
         _lastPinnedIndex = -1;
@@ -680,6 +724,7 @@ void DialogsModel::messagesGetDialogsResponse(TgObject data, TgLongVariant messa
             _offsets = TgObject();
             scheduleCacheSave();
             _headTimer.start(120000);
+            setLoading(false);
             return;
         }
 
@@ -695,6 +740,7 @@ void DialogsModel::messagesGetDialogsResponse(TgObject data, TgLongVariant messa
             _cacheComplete = true;
             scheduleCacheSave();
             _headTimer.start(120000);
+            setLoading(false);
         }
         return;
     }
@@ -737,6 +783,7 @@ void DialogsModel::messagesGetDialogsResponse(TgObject data, TgLongVariant messa
         beginInsertRows(QModelIndex(), _dialogs.size(), _dialogs.size() + additions.size() - 1);
         _dialogs.append(additions);
         endInsertRows();
+        emit countChanged();
     }
 
     _cacheLoaded = true;
@@ -757,8 +804,11 @@ void DialogsModel::messagesGetDialogsResponse(TgObject data, TgLongVariant messa
         _cacheComplete = true;
         scheduleCacheSave();
         _headTimer.start(120000);
+        setLoading(false);
     } else {
         _fetchTimer.start(300);
+        if (_dialogs.isEmpty())
+            setLoading(true);
     }
 }
 

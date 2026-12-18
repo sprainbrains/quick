@@ -13,6 +13,7 @@
         <file>qml/auth/IntroPage.qml</file>
         <file>qml/auth/PhonePage.qml</file>
         <file>qml/dialog/DialogItem.qml</file>
+        <file>qml/dialog/DialogSkeleton.qml</file>
         <file>qml/dialog/DialogPage.qml</file>
         <file>qml/dialog/FolderItem.qml</file>
         <file>qml/message/MessageDocument.qml</file>

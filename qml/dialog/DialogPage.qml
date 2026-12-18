@@ -57,4 +57,11 @@ Rectangle {
             }
         }
     }
+
+    DialogSkeleton {
+        id: loadingSkeleton
+        anchors.fill: parent
+        visible: dialogsModel.count === 0 && dialogsModel.loading
+        z: 2
+    }
 }
