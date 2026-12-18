@@ -475,6 +475,9 @@ void ProxyManager::autoSwitchTimeout()
 {
     if (!_autoSwitchEnabled || _proxies.isEmpty())
         return;
+    // Do not interrupt the login flow before a user session is established.
+    if (!_client || !_client->hasSession())
+        return;
     const int next = _activeIndex < 0 ? 0 : (_activeIndex + 1) % _proxies.size();
     if (next != _activeIndex)
         setActiveProxy(next);

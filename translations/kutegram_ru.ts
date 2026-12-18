@@ -33,6 +33,11 @@
             <source>You have entered an invalid code.</source>
             <translation>Вы ввели неверный код.</translation>
         </message>
+        <message>
+            <location filename="../qml/auth/CodePage.qml" line="52" />
+            <source>Connection error. Please try again.</source>
+            <translation>Ошибка соединения. Попробуйте ещё раз.</translation>
+        </message>
     </context>
     <context>
         <name>DialogsModel</name>
@@ -530,6 +535,11 @@ Click to reveal.</source>
             <source>Invalid phone number. Please try again.</source>
             <translation>Неверный номер телефона. Попробуйте ещё раз.</translation>
         </message>
+        <message>
+            <location filename="../qml/auth/PhonePage.qml" line="55" />
+            <source>Connection error. Please try again.</source>
+            <translation>Ошибка соединения. Попробуйте ещё раз.</translation>
+        </message>
     </context>
     <context>
         <name>PlatformUtils</name>
@@ -827,6 +837,11 @@ Click to reveal.</source>
             <location filename="../qml/main.qml" line="231" />
             <source>Proxy connection failed: %1</source>
             <translation>Не удалось подключиться к прокси: %1</translation>
+        </message>
+        <message>
+            <location filename="../qml/main.qml" line="243" />
+            <source>Connection error. Please try again.</source>
+            <translation>Ошибка соединения. Попробуйте ещё раз.</translation>
         </message>
     </context>
 </TS>

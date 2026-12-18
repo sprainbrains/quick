@@ -45,14 +45,19 @@ Rectangle {
 
                 snackBar.close();
 
-                phoneNumber = phoneEdit.text;
-                phoneNumber.replace(' ', "");
-                phoneNumber.replace('-', "");
+                phoneNumber = phoneEdit.text.split(" ").join("").split("-").join("");
+                if (phoneNumber.length == 0) {
+                    snackBar.text = qsTr("Invalid phone number. Please try again.");
+                    return;
+                }
 
                 phoneCodeHash = "";
 
                 setAuthProgress(true);
-                telegramClient.authSendCode(phoneNumber);
+                if (telegramClient.authSendCode(phoneNumber) == 0) {
+                    setAuthProgress(false);
+                    snackBar.text = qsTr("Connection error. Please try again.");
+                }
             }
         }
     }

@@ -44,7 +44,10 @@ Rectangle {
                 snackBar.close();
 
                 setAuthProgress(true);
-                telegramClient.authSignIn(phonePage.phoneNumber, phonePage.phoneCodeHash, codeEdit.text);
+                if (telegramClient.authSignIn(phonePage.phoneNumber, phonePage.phoneCodeHash, codeEdit.text) == 0) {
+                    setAuthProgress(false);
+                    snackBar.text = qsTr("Connection error. Please try again.");
+                }
             }
         }
     }

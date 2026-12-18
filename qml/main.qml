@@ -151,6 +151,7 @@ Item {
 
             authScreen.passwordPage.hint = data["hint"].toString();
             authScreen.passwordPage.hasRecovery = data["has_recovery"].toBool();
+            root.state = "AUTH";
             authScreen.currentIndex = 3;
         }
 
@@ -233,7 +234,10 @@ Item {
 
         onTfaRequired: {
             setAuthProgress(true);
-            telegramClient.accountGetPassword();
+            if (telegramClient.accountGetPassword() == 0) {
+                setAuthProgress(false);
+                snackBar.text = qsTr("Connection error. Please try again.");
+            }
         }
 
         onHelpCountriesListResponse: {
