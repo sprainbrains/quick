@@ -279,19 +279,8 @@ void DialogsModel::setPeerUnreadCount(qint32 unreadCount)
         dialog["unread_poll_votes_count"] = 0;
     }
     dialog["folderRevision"] = -1;
-    const QByteArray oldBytes = dialog["peerBytes"].toByteArray();
-    if (!oldBytes.isEmpty()) {
-        TgObject peerState = qDeserialize(oldBytes).toMap();
-        peerState["unread_count"] = newUnread;
-        peerState["unread_mark"] = newMark;
-        if (newUnread == 0) {
-            peerState["unread_mentions_count"] = 0;
-            peerState["unread_reactions_count"] = 0;
-            peerState["unread_poll_votes_count"] = 0;
-        }
-        dialog["peerBytes"] = qSerialize(peerState);
-    }
-    emit dataChanged(index(row), index(row));
+    syncPeerState(dialog);
+    emit dataChanged(index(row), index(row), QVector<int>() << UnreadCountRole << UnreadMarkRole);
     notifyFoldersUnread();
     scheduleCacheSave();
 }
@@ -345,21 +334,9 @@ void DialogsModel::markPeerReadProgress(qint32 maxId, qint32 newlyRead, bool cle
     dialog["folderRevision"] = -1;
 
     // Keep peerBytes in sync for the next open of this chat.
-    const QByteArray oldBytes = dialog["peerBytes"].toByteArray();
-    if (!oldBytes.isEmpty()) {
-        TgObject peerState = qDeserialize(oldBytes).toMap();
-        peerState["read_inbox_max_id"] = newRead;
-        peerState["unread_count"] = newUnread;
-        peerState["unread_mark"] = newMark;
-        if (newUnread == 0) {
-            peerState["unread_mentions_count"] = 0;
-            peerState["unread_reactions_count"] = 0;
-            peerState["unread_poll_votes_count"] = 0;
-        }
-        dialog["peerBytes"] = qSerialize(peerState);
-    }
+    syncPeerState(dialog);
 
-    emit dataChanged(index(row), index(row));
+    emit dataChanged(index(row), index(row), QVector<int>() << UnreadCountRole << UnreadMarkRole);
     notifyFoldersUnread();
     scheduleCacheSave();
 }
@@ -538,6 +515,35 @@ bool DialogsModel::samePeer(const TgObject &a, const TgObject &b)
     return TgClient::peersEqual(a, b);
 }
 
+// The dialog row is passed to MessagesModel (via peerBytes) when a chat is
+// opened. Keep the serialized peer/dialog state in sync with updates made to
+// the row, otherwise reopening a chat would use a stale read boundary and
+// unread counter.
+void DialogsModel::syncPeerState(TgObject &dialog)
+{
+    const QByteArray oldBytes = dialog["peerBytes"].toByteArray();
+    if (oldBytes.isEmpty())
+        return;
+    TgObject peerState = qDeserialize(oldBytes).toMap();
+    const char *keys[] = {
+        "unread_count",
+        "unread_mark",
+        "unread_mentions_count",
+        "unread_reactions_count",
+        "unread_poll_votes_count",
+        "read_inbox_max_id",
+        "read_outbox_max_id",
+        "unread_mark"
+    };
+    for (const char *key : keys) {
+        if (dialog.contains(key))
+            peerState[QString::fromLatin1(key)] = dialog[key];
+    }
+    if (dialog["topMessageId"].toInt() > 0)
+        peerState["top_message"] = dialog["topMessageId"].toInt();
+    dialog["peerBytes"] = qSerialize(peerState);
+}
+
 void DialogsModel::loadCache(qint64 userId)
 {
     QFile file(cacheFilePath());
@@ -683,6 +689,7 @@ void DialogsModel::handleMessageChanged(TgLongVariant oldMsg, TgLongVariant newM
     for (qint32 i = 0; i < _dialogs.size(); ++i) {
         if (_dialogs[i]["topMessageId"].toInt() == oldId) {
             _dialogs[i]["topMessageId"] = newId;
+            syncPeerState(_dialogs[i]);
             changed = true;
         }
     }
@@ -1133,6 +1140,8 @@ TgObject DialogsModel::createRow(TgObject dialog, TgObject peer, TgObject messag
     row["unread_mark"] = dialog["unread_mark"].toBool();
     row["unread_count"] = dialog["unread_count"].toInt();
     row["unread_mentions_count"] = dialog["unread_mentions_count"].toInt();
+    row["unread_reactions_count"] = dialog["unread_reactions_count"].toInt();
+    row["unread_poll_votes_count"] = dialog["unread_poll_votes_count"].toInt();
     row["silent"] = dialog["notify_settings"].toMap()["silent"].toBool();
     row["topMessageId"] = dialog["top_message"].toInt();
     row["read_inbox_max_id"] = dialog["read_inbox_max_id"].toInt();
@@ -1322,6 +1331,7 @@ void DialogsModel::gotMessageUpdate(TgObject update, TgLongVariant messageId)
         _dialogs[rowIndex]["unread_mark"] = true;
     }
     _dialogs[rowIndex]["folderRevision"] = -1;
+    syncPeerState(_dialogs[rowIndex]);
     handleDialogMessage(_dialogs[rowIndex], update, sender, globalUsers(), globalChats());
     emit dataChanged(index(rowIndex), index(rowIndex));
     notifyFoldersUnread();
@@ -1390,6 +1400,7 @@ void DialogsModel::gotUpdate(TgObject update, TgLongVariant messageId, TgList us
             _dialogs[rowIndex]["unread_mark"] = true;
         }
         _dialogs[rowIndex]["folderRevision"] = -1;
+        syncPeerState(_dialogs[rowIndex]);
         handleDialogMessage(_dialogs[rowIndex], message, sender, globalUsers(), globalChats());
         emit dataChanged(index(rowIndex), index(rowIndex));
         notifyFoldersUnread();
@@ -1478,6 +1489,8 @@ void DialogsModel::gotUpdate(TgObject update, TgLongVariant messageId, TgList us
             break;
         if (ID(update) == TLType::UpdateReadHistoryOutbox) {
             _dialogs[rowIndex]["read_outbox_max_id"] = update["max_id"].toInt();
+            syncPeerState(_dialogs[rowIndex]);
+            scheduleCacheSave();
             break;
         }
         TgObject &dialog = _dialogs[rowIndex];
@@ -1491,11 +1504,11 @@ void DialogsModel::gotUpdate(TgObject update, TgLongVariant messageId, TgList us
             dialog["unread_poll_votes_count"] = 0;
         }
         dialog["folderRevision"] = -1;
-        emit dataChanged(index(rowIndex), index(rowIndex));
-        if (wasUnread != isUnread(rowIndex)) {
+        syncPeerState(dialog);
+        emit dataChanged(index(rowIndex), index(rowIndex), QVector<int>() << UnreadCountRole << UnreadMarkRole);
+        if (wasUnread != isUnread(rowIndex))
             notifyFoldersUnread();
-            scheduleCacheSave();
-        }
+        scheduleCacheSave();
         break;
     }
     case TLType::UpdateReadChannelInbox:
@@ -1515,6 +1528,8 @@ void DialogsModel::gotUpdate(TgObject update, TgLongVariant messageId, TgList us
         TgObject &dialog = _dialogs[rowIndex];
         if (ID(update) == TLType::UpdateReadChannelOutbox) {
             dialog["read_outbox_max_id"] = update["max_id"].toInt();
+            syncPeerState(dialog);
+            scheduleCacheSave();
             break;
         }
         const int stillUnread = update["still_unread_count"].toInt();
@@ -1527,11 +1542,11 @@ void DialogsModel::gotUpdate(TgObject update, TgLongVariant messageId, TgList us
             dialog["unread_poll_votes_count"] = 0;
         }
         dialog["folderRevision"] = -1;
-        emit dataChanged(index(rowIndex), index(rowIndex));
-        if (wasUnread != isUnread(rowIndex)) {
+        syncPeerState(dialog);
+        emit dataChanged(index(rowIndex), index(rowIndex), QVector<int>() << UnreadCountRole << UnreadMarkRole);
+        if (wasUnread != isUnread(rowIndex))
             notifyFoldersUnread();
-            scheduleCacheSave();
-        }
+        scheduleCacheSave();
         break;
     }
     case TLType::UpdateDialogUnreadMark:
@@ -1551,11 +1566,11 @@ void DialogsModel::gotUpdate(TgObject update, TgLongVariant messageId, TgList us
             break;
         const bool wasUnread = isUnread(rowIndex);
         _dialogs[rowIndex]["unread_mark"] = update["unread"].toBool();
-        emit dataChanged(index(rowIndex), index(rowIndex));
-        if (wasUnread != isUnread(rowIndex)) {
+        syncPeerState(_dialogs[rowIndex]);
+        emit dataChanged(index(rowIndex), index(rowIndex), QVector<int>() << UnreadMarkRole);
+        if (wasUnread != isUnread(rowIndex))
             notifyFoldersUnread();
-            scheduleCacheSave();
-        }
+        scheduleCacheSave();
         break;
     }
     }

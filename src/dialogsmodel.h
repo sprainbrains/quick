@@ -95,7 +95,7 @@ public:
     qint32 pinnedRank(qint32 row, qint32 folderIndex) const;
     Q_INVOKABLE void setActivePeer(const QVariant &peerBytes);
     Q_INVOKABLE void markPeerReadProgress(qint32 maxId, qint32 newlyRead, bool clearAll);
-    void setPeerUnreadCount(qint32 unreadCount);
+    Q_INVOKABLE void setPeerUnreadCount(qint32 unreadCount);
     TgObject _activePeer;
     void notifyFoldersUnread();
     QVector<int> unreadCountsByFolder();
@@ -121,6 +121,7 @@ public:
     void fetchLatestDialogs();
     void scheduleHeadRefresh();
     static bool samePeer(const TgObject &a, const TgObject &b);
+    void syncPeerState(TgObject &dialog);
 
 signals:
     void sendNotification(qint64 peerId, QString peerName, QString senderName, QString text, bool silent);

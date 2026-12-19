@@ -163,7 +163,7 @@ public slots:
     bool canFetchMoreUpwards() const;
     void fetchMoreUpwards();
 
-    void flushReadHistory();
+    Q_INVOKABLE void flushReadHistory();
     void updateUnreadAnchor();
     void maybeEmitInitialPosition();
     void requestForumTopics();

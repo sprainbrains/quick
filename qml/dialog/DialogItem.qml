@@ -6,6 +6,9 @@ Item {
     readonly property real lineHeight: Math.ceil(12 * kgScaling * 1.35)
 
     function openDialog() {
+        // Finish reporting read progress for the previously opened chat while
+        // it is still the active peer in DialogsModel, then switch both.
+        messagesModel.flushReadHistory();
         dialogsModel.setActivePeer(peerBytes);
         messagesModel.peer = peerBytes;
         topBar.peerTitle = title;
