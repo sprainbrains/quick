@@ -1,4 +1,6 @@
 #include "avatardownloader.h"
+#include "emojicache.h"
+#include "tlschema.h"
 
 #include <QImage>
 #include <QPainter>
@@ -19,6 +21,8 @@ AvatarDownloader::AvatarDownloader(QObject *parent)
      , _requestsPhotos()
      , _downloadedAvatars()
      , _downloadedPhotos()
+     , _requestsEmoji()
+     , _pendingEmojiIds()
 {
 }
 
@@ -162,8 +166,11 @@ void AvatarDownloader::clearCache()
     _downloadedPhotoIds.clear();
     _pendingAvatarIds.clear();
     _pendingPhotoIds.clear();
+    _requestsEmoji.clear();
+    _pendingEmojiIds.clear();
     _requestsAvatars.clear();
     _requestsPhotos.clear();
+    EmojiCache::clearAll();
     saveDatabase();
     emit cacheCleared();
 }
@@ -192,6 +199,8 @@ void AvatarDownloader::setClient(QObject *client)
     connect(_client, SIGNAL(authorized(TgLongVariant)), this, SLOT(authorized(TgLongVariant)));
     connect(_client, SIGNAL(fileDownloaded(TgLongVariant,QString)), this, SLOT(fileDownloaded(TgLongVariant,QString)));
     connect(_client, SIGNAL(fileDownloadCanceled(TgLongVariant,QString)), this, SLOT(fileDownloadCanceled(TgLongVariant,QString)));
+    connect(_client, SIGNAL(customEmojiDocumentsResponse(TgVector,TgLongVariant)), this, SLOT(customEmojiDocumentsResponse(TgVector,TgLongVariant)));
+    emit clientChanged();
 }
 
 void AvatarDownloader::authorized(TgLongVariant userId)
@@ -203,6 +212,8 @@ void AvatarDownloader::authorized(TgLongVariant userId)
         _requestsPhotos.clear();
         _pendingAvatarIds.clear();
         _pendingPhotoIds.clear();
+        _pendingEmojiIds.clear();
+        _requestsEmoji.clear();
         _userId = userId;
     }
 }
@@ -210,6 +221,48 @@ void AvatarDownloader::authorized(TgLongVariant userId)
 QObject* AvatarDownloader::client() const
 {
     return _client;
+}
+
+QString AvatarDownloader::topicEmojiPath(TgLongVariant emojiId) const
+{
+    return EmojiCache::cachedImage(emojiId.toLongLong());
+}
+
+qint64 AvatarDownloader::requestTopicEmoji(TgLongVariant emojiId)
+{
+    QMutexLocker lock(&_mutex);
+    const qint64 id = emojiId.toLongLong();
+    if (!_client || !_client->isAuthorized() || id <= 0)
+        return 0;
+    const QString cached = EmojiCache::cachedImage(id);
+    if (!cached.isEmpty()) {
+        emit emojiIconDownloaded(emojiId, cached);
+        return id;
+    }
+    const QString raw = EmojiCache::rawPath(id);
+    if (QFile::exists(raw)) {
+        const QString png = EmojiCache::storeDownloaded(id, raw);
+        if (!png.isEmpty()) {
+            QFile::remove(raw);
+            const QString url = QLatin1String("file:///") + png;
+            emit emojiIconDownloaded(emojiId, url);
+            return id;
+        }
+    }
+    if (_pendingEmojiIds.contains(id))
+        return id;
+    // Ask Telegram for the custom emoji document (we need access_hash/dc_id),
+    // then download its 128px thumbnail. The request/response is short, so the
+    // document response is handled synchronously through a dedicated helper on
+    // the client if available; otherwise fetch by id via messages.getCustomEmojiDocuments.
+    TgList ids;
+    ids << id;
+    TgLongVariant requestId = _client->messagesGetCustomEmojiDocuments(ids);
+    if (requestId.toLongLong() != 0) {
+        _pendingEmojiIds.insert(id);
+        _requestsEmoji.insert(requestId.toLongLong(), id);
+    }
+    return id;
 }
 
 qint64 AvatarDownloader::downloadPhoto(TgObject photo)
@@ -300,9 +353,57 @@ qint64 AvatarDownloader::downloadAvatar(TgObject peer)
     return photoId;
 }
 
+void AvatarDownloader::customEmojiDocumentsResponse(TgVector docs, TgLongVariant requestId)
+{
+    QMutexLocker lock(&_mutex);
+    if (!_requestsEmoji.contains(requestId.toLongLong()))
+        return;
+    const qint64 emojiId = _requestsEmoji.value(requestId.toLongLong()).toLongLong();
+    _requestsEmoji.remove(requestId.toLongLong());
+    _pendingEmojiIds.remove(emojiId);
+    for (int i = 0; i < docs.size(); ++i) {
+        const TgObject doc = docs.at(i).toMap();
+        if (doc["id"].toLongLong() != emojiId)
+            continue;
+        if (!_client || !_client->isAuthorized())
+            return;
+        // Use the 128px thumbnail (thumb type 'm'); fall back to the document.
+        TgObject location;
+        ID_PROPERTY(location) = TLType::InputDocumentFileLocation;
+        location["id"] = doc["id"];
+        location["access_hash"] = doc["access_hash"];
+        location["file_reference"] = doc["file_reference"];
+        TgList thumbs = doc["thumbs"].toList();
+        for (int j = 0; j < thumbs.size(); ++j) {
+            const TgObject thumb = thumbs[j].toMap();
+            if (thumb["type"].toString() == QLatin1String("m")) {
+                location["thumb_size"] = QStringLiteral("m");
+                break;
+            }
+        }
+        const QString raw = EmojiCache::rawPath(emojiId);
+        const qint64 loadingId = _client->downloadFile(raw, location).toLongLong();
+        if (loadingId != 0) {
+            _requestsEmoji.insert(loadingId, emojiId);
+            _pendingEmojiIds.insert(emojiId);
+        }
+        return;
+    }
+}
+
 void AvatarDownloader::fileDownloaded(TgLongVariant fileId, QString filePath)
 {
     QMutexLocker lock(&_mutex);
+
+    if (_requestsEmoji.contains(fileId.toLongLong())) {
+        const qint64 emojiId = _requestsEmoji.take(fileId.toLongLong()).toLongLong();
+        _pendingEmojiIds.remove(emojiId);
+        const QString png = EmojiCache::storeDownloaded(emojiId, filePath);
+        QFile::remove(filePath);
+        if (!png.isEmpty())
+            emit emojiIconDownloaded(emojiId, QLatin1String("file:///") + png);
+        return;
+    }
 
     TgLongVariant photoId = _requestsAvatars.take(fileId.toLongLong());
     if (!photoId.isNull()) {
@@ -381,6 +482,9 @@ void AvatarDownloader::fileDownloadCanceled(TgLongVariant fileId, QString filePa
     const TgLongVariant photo = _requestsPhotos.take(id);
     if (!photo.isNull())
         _pendingPhotoIds.remove(photo.toLongLong());
+    const TgLongVariant emoji = _requestsEmoji.take(id);
+    if (!emoji.isNull())
+        _pendingEmojiIds.remove(emoji.toLongLong());
 }
 
 QString AvatarDownloader::getAvatarText(QString title)

@@ -110,6 +110,7 @@ SOURCES +=  \
     src/currentuserinfo.cpp \
     src/messageutil.cpp \
     src/forumcache.cpp \
+    src/emojicache.cpp \
     src/platformutils.cpp \
     src/proxymanager.cpp \
     src/cachemanager.cpp
@@ -123,6 +124,7 @@ HEADERS += \
     src/currentuserinfo.h \
     src/messageutil.h \
     src/forumcache.h \
+    src/emojicache.h \
     src/platformutils.h \
     src/proxymanager.h \
     src/cachemanager.h \

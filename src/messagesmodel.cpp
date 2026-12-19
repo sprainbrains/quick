@@ -213,6 +213,7 @@ void MessagesModel::setAvatarDownloader(QObject *avatarDownloader)
 
     connect(_avatarDownloader, SIGNAL(avatarDownloaded(TgLongVariant,QString)), this, SLOT(avatarDownloaded(TgLongVariant,QString)));
     connect(_avatarDownloader, SIGNAL(photoDownloaded(TgLongVariant,QString)), this, SLOT(photoDownloaded(TgLongVariant,QString)));
+    connect(_avatarDownloader, SIGNAL(emojiIconDownloaded(TgLongVariant,QString)), this, SLOT(emojiIconDownloaded(TgLongVariant,QString)));
 }
 
 QObject* MessagesModel::avatarDownloader() const
@@ -364,10 +365,22 @@ void MessagesModel::loadForumTopicsFromCache()
     if (userId == 0 || peerId == 0 || !ForumCache::load(userId, peerId, cached))
         return;
     for (int i = 0; i < cached.size(); ++i) {
-        const QVariantMap row = cached.at(i).toMap();
+        QVariantMap row = cached.at(i).toMap();
         const qint32 id = row.value(QStringLiteral("id"), 0).toInt();
         if (id <= 0)
             continue;
+        const qint64 emojiId = row.value(QStringLiteral("emojiId"), 0).toLongLong();
+        if (emojiId != 0 && _avatarDownloader) {
+            const QString emojiPath = _avatarDownloader->topicEmojiPath(emojiId);
+            if (!emojiPath.isEmpty()) {
+                row[QStringLiteral("emojiPath")] = emojiPath;
+                cached[i] = row;
+            } else {
+                row[QStringLiteral("emojiPath")] = QString();
+                cached[i] = row;
+                _avatarDownloader->requestTopicEmoji(emojiId);
+            }
+        }
         _forumTopicReadMax.insert(id, row.value(QStringLiteral("readMax"), 0).toInt());
         const qint32 top = row.value(QStringLiteral("topMessage"), 0).toInt();
         if (top > 0)
@@ -694,7 +707,12 @@ void MessagesModel::messagesGetForumTopicsResponse(TgObject data, TgLongVariant 
         int colorValue = topic["icon_color"].toInt();
         QColor color = colorValue != 0 ? QColor::fromRgb(colorValue) : AvatarDownloader::userColor(id);
         row["color"] = color;
-        row["avatarText"] = AvatarDownloader::getAvatarText(topic["title"].toString());
+        const qint64 emojiId = topic["icon_emoji_id"].toLongLong();
+        row["emojiId"] = emojiId;
+        row["emojiPath"] = emojiId != 0 && _avatarDownloader ? _avatarDownloader->topicEmojiPath(emojiId) : QString();
+        if (emojiId != 0 && _avatarDownloader && row["emojiPath"].toString().isEmpty())
+            _avatarDownloader->requestTopicEmoji(emojiId);
+        row["avatarText"] = emojiId == 0 ? AvatarDownloader::getAvatarText(topic["title"].toString()) : QString();
         row["messageSenderName"] = QString();
         row["messageSenderColor"] = color;
         row["messageText"] = QString();
@@ -741,6 +759,12 @@ void MessagesModel::messagesGetForumTopicsResponse(TgObject data, TgLongVariant 
     }
     if (_forumGeneralTopicId <= 0)
         _forumGeneralTopicId = 1;
+    if (!_forumTopicReadMax.contains(_forumGeneralTopicId)) {
+        // General topic may be absent from the response (e.g. only other
+        // topics were returned); seed its boundary from the channel marker.
+        _forumTopicReadMax.insert(_forumGeneralTopicId, _forumPeer.value(QStringLiteral("read_inbox_max_id")).toInt());
+        _forumTopicUnread.insert(_forumGeneralTopicId, 0);
+    }
     _forumTopics = topicRows;
     _unreadAtOpen = unreadTopics;
     _unreadCountNow = unreadTopics;
@@ -1312,8 +1336,12 @@ qint32 MessagesModel::rowReadBoundary(const TgObject &row, qint32 &topicId) cons
     if (!_isForumPeer)
         return globalBoundary;
     topicId = rowTopicId(row, row["messageId"].toInt());
-    if (topicId > 0 && _forumTopicReadMax.contains(topicId))
-        return qMax(_forumTopicReadMax.value(topicId), _forumTopicPendingMax.value(topicId, 0));
+    if (topicId > 0) {
+        if (_forumTopicReadMax.contains(topicId))
+            return qMax(_forumTopicReadMax.value(topicId), _forumTopicPendingMax.value(topicId, 0));
+        if (topicId == _forumGeneralTopicId && _forumGeneralTopicId > 0)
+            return qMax(globalBoundary, _forumPeer["read_inbox_max_id"].toInt());
+    }
     return globalBoundary;
 }
 
@@ -1415,7 +1443,7 @@ void MessagesModel::markAllRead()
             _forumTopicPendingMax.insert(_topicId, qMax(_forumTopicPendingMax.value(_topicId, 0), top));
         }
         _unreadCountNow = 0;
-        _pendingReadNewCount += qMax(1, newlyRead);
+        _pendingReadNewCount += newlyRead;
         _sessionReadCount += newlyRead;
         _pendingReadClearsAll = (forumUnreadCount() == 0);
         if (!_readTimer.isActive())
@@ -1678,6 +1706,25 @@ void MessagesModel::avatarDownloaded(TgLongVariant photoId, QString filePath)
         _history[i] = message;
 
         emit dataChanged(index(i), index(i));
+    }
+}
+
+void MessagesModel::emojiIconDownloaded(TgLongVariant emojiId, QString filePath)
+{
+    QMutexLocker lock(&_mutex);
+    bool changed = false;
+    for (int i = 0; i < _forumTopics.size(); ++i) {
+        QVariantMap row = _forumTopics.at(i).toMap();
+        if (row.value(QStringLiteral("emojiId")).toLongLong() != emojiId.toLongLong())
+            continue;
+        row[QStringLiteral("emojiPath")] = filePath;
+        _forumTopics[i] = row;
+        changed = true;
+    }
+    // Also refresh cached topics on disk via the normal save timer.
+    if (changed) {
+        emit forumTopicsChanged();
+        _forumCacheSaveTimer.start(500);
     }
 }
 

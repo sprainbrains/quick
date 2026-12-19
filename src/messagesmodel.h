@@ -162,6 +162,7 @@ public slots:
     void messagesGetForumTopicsResponse(TgObject data, TgLongVariant messageId);
     void avatarDownloaded(TgLongVariant photoId, QString filePath);
     void photoDownloaded(TgLongVariant photoId, QString filePath);
+    void emojiIconDownloaded(TgLongVariant emojiId, QString filePath);
 
     void fileDownloaded(TgLongVariant fileId, QString filePath);
     void fileDownloadCanceled(TgLongVariant fileId, QString filePath);

@@ -6,6 +6,7 @@
 #include <QGuiApplication>
 #include <QInputMethod>
 #include <QWindow>
+#include <QTimer>
 #endif
 
 #if defined(Q_OS_WIN32) && QT_VERSION >= QT_VERSION_CHECK(5, 2, 0)
@@ -47,6 +48,7 @@ PlatformUtils::PlatformUtils(QObject *parent)
     if (inputMethod) {
         connect(inputMethod, &QInputMethod::keyboardRectangleChanged, this, [this]() { updateKeyboardState(); });
         connect(inputMethod, &QInputMethod::visibleChanged, this, [this]() { updateKeyboardState(); });
+        QTimer::singleShot(0, this, [this]() { updateKeyboardState(); });
     }
 #endif
 #ifdef KG_DESKTOP_UI

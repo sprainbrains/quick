@@ -9,6 +9,9 @@ Item {
     property string title: ""
     property color topicColor: "#54759E"
     property string avatarText: ""
+    property double emojiId: 0
+    property string emojiPath: ""
+    property string emojiChar: ""
     property int unreadCount: 0
     property string messageTime: ""
     property string messageText: ""
@@ -50,7 +53,18 @@ Item {
         radius: width * 0.28
 
         Text {
+            anchors.centerIn: parent
+            visible: emojiPath.length == 0 && emojiChar.length > 0
+            text: emojiChar
+            color: "#FFFFFF"
+            font.pixelSize: 14 * kgScaling
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+        }
+
+        Text {
             anchors.fill: parent
+            visible: emojiPath.length == 0 && emojiChar.length == 0
             text: avatarText
             color: "#FFFFFF"
             font.bold: true
@@ -58,6 +72,20 @@ Item {
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
         }
+    }
+
+    Image {
+        id: emojiImage
+        anchors.centerIn: avatarRect
+        width: avatarRect.width * 0.66
+        height: width
+        visible: emojiPath.length > 0 && emojiImage.status === Image.Ready
+        source: emojiPath
+        sourceSize.width: 64 * kgScaling
+        sourceSize.height: 64 * kgScaling
+        smooth: true
+        asynchronous: true
+        fillMode: Image.PreserveAspectFit
     }
 
     Column {

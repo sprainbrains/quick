@@ -26,6 +26,8 @@ private:
     QSet<qint64> _downloadedPhotoIds;
     QSet<qint64> _pendingAvatarIds;
     QSet<qint64> _pendingPhotoIds;
+    QHash<qint64, TgLongVariant> _requestsEmoji;
+    QSet<qint64> _pendingEmojiIds;
 
 public:
     explicit AvatarDownloader(QObject *parent = 0);
@@ -43,15 +45,20 @@ public:
 signals:
     void avatarDownloaded(TgLongVariant photoId, QString filePath);
     void photoDownloaded(TgLongVariant photoId, QString filePath);
+    void emojiIconDownloaded(TgLongVariant emojiId, QString filePath);
     void cacheCleared();
+    void clientChanged();
 
 public slots:
     void authorized(TgLongVariant userId);
     void fileDownloaded(TgLongVariant fileId, QString filePath);
     void fileDownloadCanceled(TgLongVariant fileId, QString filePath);
+    void customEmojiDocumentsResponse(TgVector docs, TgLongVariant requestId);
 
     qint64 downloadAvatar(TgObject peer);
     qint64 downloadPhoto(TgObject photo);
+    Q_INVOKABLE qint64 requestTopicEmoji(TgLongVariant emojiId);
+    Q_INVOKABLE QString topicEmojiPath(TgLongVariant emojiId) const;
 
     static QString getAvatarText(QString title);
     static QColor userColor(TgLongVariant id);

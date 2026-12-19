@@ -512,6 +512,35 @@ void DialogsModel::setAvatarDownloader(QObject *avatarDownloader)
 
     connect(_avatarDownloader, SIGNAL(avatarDownloaded(TgLongVariant,QString)), this, SLOT(avatarDownloaded(TgLongVariant,QString)));
     connect(_avatarDownloader, SIGNAL(cacheCleared()), this, SLOT(handleCacheCleared()));
+    connect(_avatarDownloader, SIGNAL(clientChanged()), this, SLOT(reloadAvatarPaths()));
+
+    reloadAvatarPaths();
+}
+
+// The dialog cache is loaded in setClient(), which QML may assign before
+// avatarDownloader/client bindings are ready. Re-resolve every cached row's
+// avatar whenever either is available so forum rows get the rounded-square
+// variant instead of the old circular path stored in the cache.
+void DialogsModel::reloadAvatarPaths()
+{
+    QMutexLocker lock(&_mutex);
+    if (_dialogs.isEmpty() || !_avatarDownloader)
+        return;
+    bool changed = false;
+    for (qint32 i = 0; i < _dialogs.size(); ++i) {
+        TgObject &row = _dialogs[i];
+        TgObject peer = row["peer"].toMap();
+        if (peer["photo"].toMap()["photo_id"].toLongLong() == 0)
+            continue;
+        const QString avatarPath = _avatarDownloader->avatarPath(peer, peer["forum"].toBool());
+        if (!avatarPath.isEmpty() && row["avatar"].toString() != avatarPath) {
+            row["avatar"] = avatarPath;
+            changed = true;
+            emit dataChanged(index(i), index(i), QVector<int>() << AvatarRole);
+        }
+    }
+    if (changed)
+        scheduleCacheSave();
 }
 
 QObject* DialogsModel::avatarDownloader() const
@@ -755,6 +784,15 @@ QVariant DialogsModel::data(const QModelIndex &index, int role) const
         return row["pinned"].toBool();
     if (role == IsForumRole)
         return row["peer"].toMap()["forum"].toBool();
+    if (role == AvatarRole) {
+        const TgObject peer = row["peer"].toMap();
+        if (_avatarDownloader && peer["photo"].toMap()["photo_id"].toLongLong() != 0) {
+            const QString path = _avatarDownloader->avatarPath(peer, peer["forum"].toBool());
+            if (!path.isEmpty())
+                return path;
+        }
+        return row["avatar"];
+    }
 
     return row[roleNames()[role]];
 }
@@ -933,7 +971,7 @@ QList<TgObject> DialogsModel::buildRows(TgObject data)
         if (_avatarDownloader) {
             TgObject peer = row["peer"].toMap();
             TgObject photo = peer["photo"].toMap();
-            if (GETID(photo) != 0) {
+            if (photo["photo_id"].toLongLong() != 0) {
                 const QString avatarPath = _avatarDownloader->avatarPath(peer, peer["forum"].toBool());
                 if (!avatarPath.isEmpty())
                     row["avatar"] = avatarPath;

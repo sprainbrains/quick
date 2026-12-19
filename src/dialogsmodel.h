@@ -141,6 +141,7 @@ public slots:
     void handleRpcError(qint32 errorCode, QString errorMessage, TgLongVariant messageId);
     void handleCacheCleared();
     void handleDisconnected();
+    void reloadAvatarPaths();
 
     void refresh();
     Q_INVOKABLE void clearCache();

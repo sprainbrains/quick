@@ -31,6 +31,8 @@ Rectangle {
             title: modelData.title
             topicColor: modelData.color
             avatarText: modelData.avatarText
+            emojiId: modelData.emojiId ? modelData.emojiId : 0
+            emojiPath: modelData.emojiPath ? modelData.emojiPath : "" 
             unreadCount: modelData.unreadCount
             messageTime: modelData.messageTime
             messageText: modelData.messageText
