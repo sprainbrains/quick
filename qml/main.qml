@@ -26,24 +26,24 @@ Item {
             name: "AUTH"
             PropertyChanges {
                 target: mainScreen
-                anchors.leftMargin: -root.width
+                x: -root.width
                 opacity: 0
             }
             PropertyChanges {
                 target: authScreen
-                anchors.leftMargin: 0
+                x: 0
             }
         },
         State {
             name: "MAIN"
             PropertyChanges {
                 target: mainScreen
-                anchors.leftMargin: 0
+                x: 0
                 opacity: 1
             }
             PropertyChanges {
                 target: authScreen
-                anchors.leftMargin: -root.width
+                x: -root.width
             }
         }
     ]
@@ -51,7 +51,7 @@ Item {
     transitions: [
         Transition {
             NumberAnimation {
-                properties: "anchors.leftMargin,opacity"
+                properties: "x,opacity"
                 easing.type: Easing.InOutQuad
                 duration: 200
             }
@@ -89,6 +89,7 @@ Item {
     function clearAllCaches() {
         globalAvatarDownloader.clearCache();
         mainScreen.clearCache();
+        mainScreen.clearForumCache();
         cacheManager.clearCache();
         cacheManager.refresh();
         snackBar.text = qsTr("Cache cleared.");
@@ -295,7 +296,7 @@ Item {
 
     AuthScreen {
         id: authScreen
-        anchors.left: parent.left
+        x: root.state == "MAIN" ? -root.width : 0
         anchors.top: parent.top
         anchors.bottom: parent.bottom
         anchors.bottomMargin: root.keyboardVisible ? root.keyboardHeight : 0
@@ -304,7 +305,7 @@ Item {
 
     MainScreen {
         id: mainScreen
-        anchors.left: parent.left
+        x: root.state == "AUTH" ? -root.width : 0
         anchors.top: parent.top
         anchors.bottom: parent.bottom
         anchors.bottomMargin: root.keyboardVisible ? root.keyboardHeight : 0

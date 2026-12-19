@@ -18,10 +18,15 @@ Item {
         foldersModel.clearCache();
     }
 
+    function clearForumCache() {
+        messagesModel.clearForumCache();
+    }
+
     property bool inTopics: false
 
     function backToTopics() {
         inTopics = true;
+        state = "TOPICS";
     }
 
     states: [
@@ -29,33 +34,33 @@ Item {
             name: "MENU"
             PropertyChanges {
                 target: messagePage
-                anchors.leftMargin: mainScreen.width
+                x: mainScreen.width
             }
             PropertyChanges {
                 target: topicPage
-                anchors.leftMargin: mainScreen.width
+                x: mainScreen.width
             }
         },
         State {
             name: "TOPICS"
             PropertyChanges {
                 target: messagePage
-                anchors.leftMargin: mainScreen.width
+                x: mainScreen.width
             }
             PropertyChanges {
                 target: topicPage
-                anchors.leftMargin: mainScreen.width < 600 * kgScaling ? 0 : dialogPage.width
+                x: mainScreen.width < 600 * kgScaling ? 0 : dialogPage.width
             }
         },
         State {
             name: "CHAT"
             PropertyChanges {
                 target: messagePage
-                anchors.leftMargin: mainScreen.width < 600 * kgScaling ? 0 : dialogPage.width
+                x: mainScreen.width < 600 * kgScaling ? 0 : dialogPage.width
             }
             PropertyChanges {
                 target: topicPage
-                anchors.leftMargin: mainScreen.width
+                x: mainScreen.width
             }
         }
     ]
@@ -63,7 +68,7 @@ Item {
     transitions: [
         Transition {
             NumberAnimation {
-                properties: "anchors.leftMargin"
+                properties: "x"
                 easing.type: Easing.InOutQuad
                 duration: 200
             }
@@ -74,8 +79,6 @@ Item {
         topBar.currentState = state;
         messagePage.globalState = "NO_SELECT";
         inTopics = (state === "TOPICS");
-        if (state === "TOPICS")
-            messagesModel.setForumPeer(dialogsModel.activePeerBytes);
     }
 
     Rectangle {
@@ -128,7 +131,24 @@ Item {
         }
 
         onUnreadCountChanged: {
-            dialogsModel.setPeerUnreadCount(messagesModel.unreadCount);
+            // In a forum the chat-list counter is the number of unread topics;
+            // the unread message counter of an opened topic must not leak into
+            // the chat list row. Inside a topic no chat-list sync is needed.
+            if (!messagesModel.forumMode || messagesModel.topicId === 0)
+                dialogsModel.setPeerUnreadCount(messagesModel.unreadCount);
+        }
+
+        onForumTopicsChanged: {
+            // Keep the chat-list unread counter of a forum in sync with its
+            // unread topic count (even when the topics were loaded from cache
+            // and no count change was emitted separately).
+            if (messagesModel.forumMode && messagesModel.topicId === 0)
+                dialogsModel.setPeerUnreadCount(messagesModel.unreadCount);
+        }
+
+        onPeerReset: {
+            if (messagesModel.forumMode && messagesModel.topicId === 0)
+                dialogsModel.setPeerUnreadCount(messagesModel.unreadCount);
         }
 
         onScrollForNew: {
@@ -153,6 +173,11 @@ Item {
         onProxyLinkActivated: {
             mainScreen.proxyLinkRequested(link);
         }
+
+        onTopicChanged: {
+            if (messagesModel.forumMode && messagesModel.topicId === 0)
+                dialogsModel.setPeerUnreadCount(messagesModel.unreadCount);
+        }
     }
 
     DialogPage {
@@ -176,16 +201,18 @@ Item {
         id: messagePage
         anchors.top: topBar.bottom
         anchors.bottom: parent.bottom
-        anchors.left: parent.left
+        x: mainScreen.width
         width: parent.width < 600 * kgScaling ? parent.width : parent.width - 300 * kgScaling
+        visible: mainScreen.state !== "MENU" || mainScreen.width >= 600 * kgScaling
     }
 
     TopicPage {
         id: topicPage
         anchors.top: topBar.bottom
         anchors.bottom: parent.bottom
-        anchors.left: parent.left
+        x: mainScreen.width
         width: parent.width < 600 * kgScaling ? parent.width : parent.width - 300 * kgScaling
+        visible: mainScreen.state === "TOPICS"
     }
 
     Rectangle {

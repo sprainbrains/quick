@@ -109,6 +109,7 @@ SOURCES +=  \
     src/foldersmodel.cpp \
     src/currentuserinfo.cpp \
     src/messageutil.cpp \
+    src/forumcache.cpp \
     src/platformutils.cpp \
     src/proxymanager.cpp \
     src/cachemanager.cpp
@@ -121,6 +122,7 @@ HEADERS += \
     src/foldersmodel.h \
     src/currentuserinfo.h \
     src/messageutil.h \
+    src/forumcache.h \
     src/platformutils.h \
     src/proxymanager.h \
     src/cachemanager.h \

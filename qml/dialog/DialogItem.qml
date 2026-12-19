@@ -1,5 +1,4 @@
 import QtQuick 2.0
-import QtGraphicalEffects 1.0
 
 Item {
     width: 240
@@ -10,15 +9,10 @@ Item {
         // Finish reporting read progress for the previously opened chat while
         // it is still the active peer in DialogsModel, then switch both.
         messagesModel.flushReadHistory();
-        if (messagesModel.forumMode)
-            messagesModel.leaveForum();
+        messagesModel.leaveForum();
         dialogsModel.setActivePeer(peerBytes);
         messagesModel.peer = peerBytes;
-        topBar.peerTitle = title;
-        topBar.peerThumbnailColor = thumbnailColor;
-        topBar.peerThumbnailText = thumbnailText;
-        topBar.peerAvatar = avatar;
-        topBar.peerTooltip = tooltip;
+        topBar.setPeerHeader(title, thumbnailColor, thumbnailText, avatar, tooltip, isForum);
         // Forums show the list of topics instead of the chat history.
         if (messagesModel.forumMode) {
             topBar.saveForumHeader();
@@ -44,6 +38,10 @@ Item {
     onAvatarWatcherChanged: {
         if (messagesModel.peer == peerBytes) {
             topBar.peerAvatar = avatar;
+            if (topBar.currentState == "TOPICS") {
+                topBar.forumAvatar = avatar;
+                topBar.peerAvatar = avatar;
+            }
         }
     }
 
@@ -74,7 +72,7 @@ Item {
         smooth: true
 
         color: thumbnailColor
-        radius: isForum ? width / 3 : width / 2
+        radius: isForum ? width * 0.28 : width / 2
 
         Text {
             anchors.fill: parent
@@ -89,7 +87,7 @@ Item {
 
     Image {
         id: avatarImage
-        visible: avatar.length != 0 && !isForum
+        visible: avatar.length != 0
 
         anchors.left: parent.left
         anchors.verticalCenter: parent.verticalCenter
@@ -103,18 +101,6 @@ Item {
 
         asynchronous: true
         source: avatar
-    }
-
-    OpacityMask {
-        id: forumAvatarMask
-        visible: avatar.length != 0 && isForum
-        anchors.fill: avatarImage
-        source: avatarImage
-        maskSource: Rectangle {
-            width: forumAvatarMask.width
-            height: forumAvatarMask.height
-            radius: width / 3
-        }
     }
 
     Column {

@@ -24,6 +24,7 @@ class MessagesModel : public QAbstractListModel
     Q_PROPERTY(bool forumMode READ forumMode NOTIFY forumModeChanged)
     Q_PROPERTY(QVariantList forumTopics READ forumTopics NOTIFY forumTopicsChanged)
     Q_PROPERTY(int forumUnreadCount READ forumUnreadCount NOTIFY forumUnreadCountChanged)
+    Q_PROPERTY(bool forumTopicsLoading READ forumTopicsLoading NOTIFY forumTopicsLoadingChanged)
 
 private:
     QMutex _mutex;
@@ -73,6 +74,7 @@ private:
     qint32 _repliesCount;
     qint32 _topicReadInboxMax;
     QVariantList _forumTopics;
+    QTimer _forumCacheSaveTimer;
     QHash<qint32, qint32> _forumTopicReadMax;
     QHash<qint32, qint32> _forumTopicPendingMax;
     QHash<qint32, qint32> _forumTopicUnread;
@@ -152,6 +154,7 @@ signals:
     void forumModeChanged();
     void forumTopicsChanged();
     void forumUnreadCountChanged(int unread);
+    void forumTopicsLoadingChanged();
 
 public slots:
     void authorized(TgLongVariant userId);
@@ -191,11 +194,17 @@ public slots:
     bool forumMode() const;
     QVariantList forumTopics() const;
     int forumUnreadCount() const;
+    bool forumTopicsLoading() const;
     int findForumTopic(qint32 topicId) const;
     void updateTopicEntry(qint32 topicId, qint32 unread, qint32 readMax);
     void updateTopicFromMessage(const TgObject &messageRow, qint32 topicId, bool countUnread);
+    void loadForumTopicsFromCache();
+    void saveForumTopicsToCache();
+    void refreshForumUnreadCount();
+    qint64 currentForumPeerId() const;
     Q_INVOKABLE void leaveForum();
     Q_INVOKABLE void markTopicRead();
+    Q_INVOKABLE void clearForumCache();
     qint32 topicTopMessage(qint32 topicId) const;
 
     bool canFetchMoreDownwards() const;

@@ -7,7 +7,7 @@ Item {
 
     property int topicId: 0
     property string title: ""
-    property color color: "#54759E"
+    property color topicColor: "#54759E"
     property string avatarText: ""
     property int unreadCount: 0
     property string messageTime: ""
@@ -16,18 +16,9 @@ Item {
     property color messageSenderColor: "#8D8D8D"
 
     function openTopic() {
-        // Remember the forum header so returning from a topic can restore it.
-        if (!messagesModel.topicId)
-            topBar.saveForumHeader();
-        messagesModel.setForumPeer(messagesModel.forumPeer);
-        messagesModel.topicId = 0;
+        topBar.setPeerHeader(title, topicColor, avatarText, "", qsTr("topic"), true);
         messagesModel.setTopicTitle(title);
         messagesModel.topicId = topicId;
-        topBar.peerTitle = title;
-        topBar.peerThumbnailColor = color;
-        topBar.peerThumbnailText = avatarText;
-        topBar.peerAvatar = "";
-        topBar.peerTooltip = qsTr("topic");
         mainScreen.state = "CHAT";
     }
 
@@ -55,8 +46,8 @@ Item {
         height: width
         smooth: true
 
-        color: color
-        radius: width / 2
+        color: topicColor
+        radius: width * 0.28
 
         Text {
             anchors.fill: parent

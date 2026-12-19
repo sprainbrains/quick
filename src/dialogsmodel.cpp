@@ -12,6 +12,7 @@
 #include <QThreadPool>
 #include <QStandardPaths>
 #include "messageutil.h"
+#include "forumcache.h"
 #include <algorithm>
 
 static void mergeGlobalPeers(TgList &target, const TgList &source)
@@ -620,21 +621,34 @@ void DialogsModel::loadCache(qint64 userId)
             row["messageTime"] = formatMessageTime(row["messageDate"].toInt());
         row["folderRank"] = -1;
 
-        if (row["avatar"].toString().isEmpty()) {
+        // Always resolve the avatar path from the cached image: rows cached
+        // by an older version may point at a pre-rendered circular PNG even
+        // for forums, which need the rounded-square variant.
+        {
             QString avatarPath;
             if (_avatarDownloader)
-                avatarPath = _avatarDownloader->cachedAvatarPath(peer);
+                avatarPath = _avatarDownloader->avatarPath(peer, peer["forum"].toBool());
             if (avatarPath.isEmpty() && _client) {
                 const qint64 photoId = peer["photo"].toMap()["photo_id"].toLongLong();
                 if (photoId) {
+                    const QString suffix = peer["forum"].toBool() ? QStringLiteral(".jpg.forum.png") : QStringLiteral(".jpg.png");
                     const QString fileName = _client->sessionDirectory().absoluteFilePath(
-                                QStringLiteral("Kutegram_avatars/") + QString::number(photoId) + QStringLiteral(".jpg.png"));
+                                QStringLiteral("Kutegram_avatars/") + QString::number(photoId) + suffix);
                     if (QFile::exists(fileName))
                         avatarPath = QStringLiteral("file:///") + fileName;
                 }
             }
             if (!avatarPath.isEmpty())
                 row["avatar"] = avatarPath;
+        }
+
+        // Forums show the number of unread topics. Prefer the cached topics
+        // list (fresher than the dialog cache row) when available.
+        if (peer["forum"].toBool()) {
+            int unreadTopics = 0;
+            const qint64 forumPeerId = TgClient::getPeerId(peer).toLongLong();
+            if (ForumCache::unreadTopicCountFromCache(userId, forumPeerId, unreadTopics))
+                row["unread_count"] = unreadTopics;
         }
         rows.append(row);
     }
@@ -696,6 +710,7 @@ void DialogsModel::clearCache()
         _cacheGeneration->storeRelease(1);
     _cacheGeneration = QSharedPointer<QAtomicInt>(new QAtomicInt(0));
     QFile::remove(cacheFilePath());
+    ForumCache::clearAll();
     _cacheLoaded = false;
     _cacheComplete = false;
 }
@@ -919,7 +934,7 @@ QList<TgObject> DialogsModel::buildRows(TgObject data)
             TgObject peer = row["peer"].toMap();
             TgObject photo = peer["photo"].toMap();
             if (GETID(photo) != 0) {
-                const QString avatarPath = _avatarDownloader->cachedAvatarPath(peer);
+                const QString avatarPath = _avatarDownloader->avatarPath(peer, peer["forum"].toBool());
                 if (!avatarPath.isEmpty())
                     row["avatar"] = avatarPath;
             }
@@ -1245,11 +1260,22 @@ void DialogsModel::avatarDownloaded(TgLongVariant photoId, QString filePath)
             continue;
 
         TgObject dialog = _dialogs[i];
-        dialog["avatar"] = filePath;
+        TgObject peer = dialog["peer"].toMap();
+        const bool forum = peer["forum"].toBool();
+        QString avatar = filePath;
+        if (_avatarDownloader && !peer.isEmpty()) {
+            // Forums need the rounded-square variant instead of the circle.
+            const QString variant = _avatarDownloader->avatarPath(peer, forum);
+            if (!variant.isEmpty())
+                avatar = variant;
+        }
+        if (dialog["avatar"].toString() == avatar)
+            continue;
+        dialog["avatar"] = avatar;
         _dialogs[i] = dialog;
 
         emit dataChanged(index(i), index(i));
-        break;
+        scheduleCacheSave();
     }
 }
 
@@ -1382,7 +1408,10 @@ void DialogsModel::gotMessageUpdate(TgObject update, TgLongVariant messageId)
 
     _dialogs[rowIndex]["topMessageId"] = update["id"].toInt();
     if (!messageOut) {
-        _dialogs[rowIndex]["unread_count"] = _dialogs[rowIndex]["unread_count"].toInt() + 1;
+        // Forums report unread topics, not unread messages; the forum topic
+        // cache/model owns the counter.
+        if (!_dialogs[rowIndex]["peer"].toMap()["forum"].toBool())
+            _dialogs[rowIndex]["unread_count"] = _dialogs[rowIndex]["unread_count"].toInt() + 1;
         _dialogs[rowIndex]["unread_mark"] = true;
     }
     _dialogs[rowIndex]["folderRevision"] = -1;
@@ -1451,7 +1480,8 @@ void DialogsModel::gotUpdate(TgObject update, TgLongVariant messageId, TgList us
 
         _dialogs[rowIndex]["topMessageId"] = message["id"].toInt();
         if (!messageOut) {
-            _dialogs[rowIndex]["unread_count"] = _dialogs[rowIndex]["unread_count"].toInt() + 1;
+            if (!_dialogs[rowIndex]["peer"].toMap()["forum"].toBool())
+                _dialogs[rowIndex]["unread_count"] = _dialogs[rowIndex]["unread_count"].toInt() + 1;
             _dialogs[rowIndex]["unread_mark"] = true;
         }
         _dialogs[rowIndex]["folderRevision"] = -1;
@@ -1552,7 +1582,8 @@ void DialogsModel::gotUpdate(TgObject update, TgLongVariant messageId, TgList us
         const int stillUnread = update["still_unread_count"].toInt();
         const bool wasUnread = isUnread(rowIndex);
         dialog["read_inbox_max_id"] = update["max_id"].toInt();
-        dialog["unread_count"] = stillUnread;
+        if (!dialog["peer"].toMap()["forum"].toBool())
+            dialog["unread_count"] = stillUnread;
         if (stillUnread == 0) {
             dialog["unread_mentions_count"] = 0;
             dialog["unread_reactions_count"] = 0;
@@ -1590,7 +1621,8 @@ void DialogsModel::gotUpdate(TgObject update, TgLongVariant messageId, TgList us
         const int stillUnread = update["still_unread_count"].toInt();
         const bool wasUnread = isUnread(rowIndex);
         dialog["read_inbox_max_id"] = update["max_id"].toInt();
-        dialog["unread_count"] = stillUnread;
+        if (!dialog["peer"].toMap()["forum"].toBool())
+            dialog["unread_count"] = stillUnread;
         if (stillUnread == 0) {
             dialog["unread_mentions_count"] = 0;
             dialog["unread_reactions_count"] = 0;

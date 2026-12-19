@@ -12,6 +12,8 @@ Item {
     property string forumThumbnailText: ""
     property string forumAvatar: ""
     property string forumTooltip: ""
+    property bool peerHeaderForum: false
+    property bool forumHeaderForum: false
 
     id: topBarRoot
     height: 40 * kgScaling
@@ -113,7 +115,7 @@ Item {
                 smooth: true
 
                 color: peerThumbnailColor
-                radius: width / 2
+                radius: peerHeaderForum ? width * 0.28 : width / 2
 
                 Text {
                     anchors.fill: parent
@@ -298,12 +300,22 @@ Item {
 
     property string currentState: "MENU"
 
+    function setPeerHeader(title, thumbnailColor, thumbnailText, avatar, tooltip, forum) {
+        peerTitle = title;
+        peerThumbnailColor = thumbnailColor;
+        peerThumbnailText = thumbnailText;
+        peerAvatar = avatar;
+        peerTooltip = tooltip;
+        peerHeaderForum = forum === true;
+    }
+
     function saveForumHeader() {
         forumTitle = peerTitle;
         forumThumbnailColor = peerThumbnailColor;
         forumThumbnailText = peerThumbnailText;
         forumAvatar = peerAvatar;
         forumTooltip = peerTooltip;
+        forumHeaderForum = peerHeaderForum;
     }
 
     function restoreForumHeader() {
@@ -312,17 +324,17 @@ Item {
         peerThumbnailText = forumThumbnailText;
         peerAvatar = forumAvatar;
         peerTooltip = forumTooltip;
+        peerHeaderForum = forumHeaderForum;
     }
 
     function menuButtonClicked() {
         if (currentState == "CHAT" && messagesModel.forumMode) {
-            // Back from a forum topic (and from the forum view) returns to
-            // the chat list unless we are coming from a topic list.
+            // Back from a forum topic returns to the forum topic list;
+            // back from the forum itself returns to the chat list.
             if (messagesModel.topicId) {
                 messagesModel.flushReadHistory();
                 messagesModel.topicId = 0;
                 restoreForumHeader();
-                mainScreen.state = "TOPICS";
                 mainScreen.backToTopics();
                 return;
             }
@@ -334,7 +346,9 @@ Item {
             return;
         }
         if (currentState == "TOPICS") {
+            messagesModel.flushReadHistory();
             messagesModel.leaveForum();
+            restoreForumHeader();
             currentState = "MENU";
             mainScreen.state = "MENU";
             return;

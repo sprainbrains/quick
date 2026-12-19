@@ -36,6 +36,8 @@ public:
     QObject* client() const;
 
     QString cachedAvatarPath(TgObject peer) const;
+    QString avatarPath(TgObject peer, bool forum) const;
+    QString avatarRawPath(qint64 photoId) const;
     Q_INVOKABLE void clearCache();
 
 signals:

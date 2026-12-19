@@ -7,6 +7,8 @@
 #include <QDir>
 #include <QSettings>
 #include <QFile>
+#include <QFileInfo>
+#include <QPainterPath>
 
 AvatarDownloader::AvatarDownloader(QObject *parent)
      : QObject(parent)
@@ -33,14 +35,61 @@ static qint64 peerPhotoId(const TgObject &peer)
     return peer["photo"].toMap()["photo_id"].toLongLong();
 }
 
+QString AvatarDownloader::avatarRawPath(qint64 photoId) const
+{
+    if (!photoId || !_client)
+        return QString();
+    return _client->sessionDirectory().absoluteFilePath(
+                QStringLiteral("Kutegram_avatars/") + QString::number(photoId) + QStringLiteral(".jpg"));
+}
+
 QString AvatarDownloader::cachedAvatarPath(TgObject peer) const
 {
+    return avatarPath(peer, false);
+}
+
+static bool ensureRoundedAvatar(const QString &rawPath, const QString &targetPath, qreal radiusRatio)
+{
+    if (QFile::exists(targetPath))
+        return true;
+    QImage source(rawPath);
+    if (source.isNull())
+        return false;
+    const int size = 160;
+    QImage rounded(size, size, QImage::Format_ARGB32);
+    rounded.fill(Qt::transparent);
+    QPainter painter(&rounded);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setRenderHint(QPainter::SmoothPixmapTransform);
+    QPainterPath path;
+    const qreal radius = size * radiusRatio;
+    path.addRoundedRect(QRectF(0, 0, size, size), radius, radius);
+    painter.setClipPath(path);
+    const QImage scaled = source.scaled(size, size, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+    painter.drawImage((size - scaled.width()) / 2, (size - scaled.height()) / 2, scaled);
+    painter.end();
+    QDir().mkpath(QFileInfo(targetPath).absolutePath());
+    return rounded.save(targetPath);
+}
+
+// Returns a cached, pre-rounded avatar file URL. Regular chats get a circle,
+// forums a slightly rounded square. Both are rendered from the same raw
+// square cache image (<photoId>.jpg) so the masking cost is paid once at
+// cache time instead of on every QML delegate creation.
+QString AvatarDownloader::avatarPath(TgObject peer, bool forum) const
+{
     const qint64 photoId = peerPhotoId(peer);
-    if (!photoId || !_client || !_downloadedAvatarIds.contains(photoId))
+    if (!photoId || !_client)
         return QString();
-    const QString path = _client->sessionDirectory().absoluteFilePath(
-                QStringLiteral("Kutegram_avatars/") + QString::number(photoId) + QStringLiteral(".jpg.png"));
-    return QFile::exists(path) ? QStringLiteral("file:///") + path : QString();
+    const QString rawPath = avatarRawPath(photoId);
+    if (!QFile::exists(rawPath))
+        return QString();
+    const QString targetPath = rawPath + (forum ? QStringLiteral(".forum.png") : QStringLiteral(".png"));
+    if (!QFile::exists(targetPath)) {
+        if (!ensureRoundedAvatar(rawPath, targetPath, forum ? 0.28 : 0.5))
+            return QString(); // fall back to the colored initials placeholder
+    }
+    return QStringLiteral("file:///") + targetPath;
 }
 
 void AvatarDownloader::saveDatabase()
@@ -76,13 +125,18 @@ void AvatarDownloader::readDatabase()
     _downloadedAvatarIds = variantListToIds(_downloadedAvatars);
     _downloadedPhotoIds = variantListToIds(_downloadedPhotos);
 
-    if (_downloadedAvatarIds.isEmpty()) {
+    {
+        // Also discover raw square avatar files left by older versions (and
+        // versions that no longer bake a circular mask into the cache).
         const QDir avatarDir(dir.absoluteFilePath("Kutegram_avatars"));
-        const QStringList files = avatarDir.entryList(QStringList() << QStringLiteral("*.jpg.png"), QDir::Files);
+        const QStringList files = avatarDir.entryList(QStringList() << QStringLiteral("*.jpg"), QDir::Files);
         for (int i = 0; i < files.size(); ++i) {
+            const QString name = files.at(i);
+            if (name.endsWith(QStringLiteral(".thumbnail.jpg")))
+                continue;
             bool ok = false;
-            const qint64 id = files.at(i).section('.', 0, 0).toLongLong(&ok);
-            if (ok && id && avatarDir.exists(files.at(i))) {
+            const qint64 id = name.section('.', 0, 0).toLongLong(&ok);
+            if (ok && id && !_downloadedAvatarIds.contains(id)) {
                 _downloadedAvatarIds.insert(id);
                 _downloadedAvatars.append(id);
             }
@@ -214,8 +268,7 @@ qint64 AvatarDownloader::downloadAvatar(TgObject peer)
     QString relativePath = "Kutegram_avatars/" + QString::number(photoId) + ".jpg";
     QString avatarFilePath = _client->sessionDirectory().absoluteFilePath(relativePath);
 
-    const bool avatarCached = _downloadedAvatarIds.contains(photoId)
-            && QFile::exists(avatarFilePath + QStringLiteral(".png"));
+    const bool avatarCached = QFile::exists(avatarFilePath);
     if (!avatarCached) {
         if (_downloadedAvatarIds.remove(photoId)) {
             _downloadedAvatars.removeAll(photoId);
@@ -229,10 +282,18 @@ qint64 AvatarDownloader::downloadAvatar(TgObject peer)
             _pendingAvatarIds.insert(photoId);
         }
     } else {
+        if (!_downloadedAvatarIds.contains(photoId)) {
+            _downloadedAvatarIds.insert(photoId);
+            _downloadedAvatars.append(photoId);
+            saveDatabase();
+        }
+        const QString circlePath = avatarFilePath + QStringLiteral(".png");
+        if (!ensureRoundedAvatar(avatarFilePath, circlePath, 0.5))
+            return 0;
 #if QT_VERSION >= 0x050000
-        emit avatarDownloaded(photoId, "file:///" + avatarFilePath + ".png");
+        emit avatarDownloaded(photoId, "file:///" + circlePath);
 #else
-        emit avatarDownloaded(photoId, avatarFilePath + ".png");
+        emit avatarDownloaded(photoId, circlePath);
 #endif
     }
 
@@ -246,31 +307,34 @@ void AvatarDownloader::fileDownloaded(TgLongVariant fileId, QString filePath)
     TgLongVariant photoId = _requestsAvatars.take(fileId.toLongLong());
     if (!photoId.isNull()) {
         _pendingAvatarIds.remove(photoId.toLongLong());
+        // Keep the raw downloaded image as-is. Masking into a circle or a
+        // rounded square is performed by the UI, because the same peer can be
+        // shown as a forum (more square) or as a regular chat.
         QFile file(filePath);
         if (!file.open(QFile::ReadOnly)) {
             return;
         }
-
-        QImage roundedImage(160, 160, QImage::Format_ARGB32);
-        roundedImage.fill(Qt::transparent);
-        QPainter painter(&roundedImage);
-        painter.setRenderHint(QPainter::Antialiasing);
-        painter.setBrush(QBrush(QImage::fromData(file.readAll())));
-        painter.setPen(Qt::transparent);
+        const QByteArray data = file.readAll();
         file.close();
-        painter.drawRoundedRect(0, 0, 160, 160, 80, 80);
-        filePath += ".png";
-        if (!roundedImage.save(filePath)) {
+        if (data.isEmpty())
             return;
-        }
+        // Drop derived rounded versions so they are re-rendered from the
+        // fresh raw image.
+        QFile::remove(filePath + QStringLiteral(".png"));
+        QFile::remove(filePath + QStringLiteral(".forum.png"));
 
-        _downloadedAvatars.append(photoId);
-        _downloadedAvatarIds.insert(photoId.toLongLong());
-        saveDatabase();
+        if (!_downloadedAvatarIds.contains(photoId.toLongLong())) {
+            _downloadedAvatars.append(photoId);
+            _downloadedAvatarIds.insert(photoId.toLongLong());
+            saveDatabase();
+        }
+        const QString circlePath = filePath + QStringLiteral(".png");
+        if (!ensureRoundedAvatar(filePath, circlePath, 0.5))
+            return;
     #if QT_VERSION >= 0x050000
-        emit avatarDownloaded(photoId, "file:///" + filePath);
+        emit avatarDownloaded(photoId, "file:///" + circlePath);
     #else
-        emit avatarDownloaded(photoId, filePath);
+        emit avatarDownloaded(photoId, circlePath);
     #endif
         return;
     }

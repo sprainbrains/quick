@@ -16,6 +16,7 @@
 #include "messageutil.h"
 #include "platformutils.h"
 #include "proxyconfig.h"
+#include "forumcache.h"
 
 #if QT_VERSION >= 0x050000
 #include <QStandardPaths>
@@ -60,6 +61,7 @@ MessagesModel::MessagesModel(QObject *parent)
     , _repliesRequest(false)
     , _repliesCount(0)
     , _topicReadInboxMax(0)
+    , _forumCacheSaveTimer()
     , _inputChannel()
     , _readTimer()
     , _avatarDownloader(0)
@@ -73,6 +75,8 @@ MessagesModel::MessagesModel(QObject *parent)
 #endif
     _readTimer.setSingleShot(true);
     connect(&_readTimer, &QTimer::timeout, this, &MessagesModel::flushReadHistory);
+    _forumCacheSaveTimer.setSingleShot(true);
+    connect(&_forumCacheSaveTimer, &QTimer::timeout, this, &MessagesModel::saveForumTopicsToCache);
 }
 
 QHash<int, QByteArray> MessagesModel::roleNames() const
@@ -147,6 +151,7 @@ void MessagesModel::resetState()
     _forumTopicUnread.clear();
     _forumTopicTopMessage.clear();
     _forumTopics.clear();
+    _forumCacheSaveTimer.stop();
     _topicId = 0;
     _topicTitle.clear();
     _forumPeer = TgObject();
@@ -237,9 +242,11 @@ void MessagesModel::setPeer(QByteArray bytes)
     if (_isForumPeer) {
         // Keep the full forum peer. The list of forum topics is requested
         // once; only when a concrete topic is selected does the model load
-        // its history (messages.getReplies).
+        // its history (messages.getReplies). Show cached topics immediately
+        // so cold start does not flash an empty list while the network loads.
         _forumPeer = _peer;
         _forumInputPeer = _inputPeer;
+        loadForumTopicsFromCache();
     }
     cancelUpload();
 
@@ -255,6 +262,7 @@ void MessagesModel::setPeer(QByteArray bytes)
     if (_isForumPeer) {
         // A forum has per-topic read boundaries and shows the topic list, not
         // the main history. Request topics and wait for the user to open one.
+        refreshForumUnreadCount();
         requestForumTopics();
     } else if (_unreadAtOpen > 0 && _topMessageId > _readInboxMaxId) {
         // With unread messages load a window around the read boundary. The
@@ -267,6 +275,7 @@ void MessagesModel::setPeer(QByteArray bytes)
     }
     emit peerReset();
     emit forumModeChanged();
+    emit forumTopicsChanged();
     emit unreadCountChanged();
 }
 
@@ -316,15 +325,91 @@ bool MessagesModel::forumMode() const
     return _isForumPeer;
 }
 
+// Number of unread topics in the forum (what the chat list shows for a
+// forum), not the number of unread messages.
 int MessagesModel::forumUnreadCount() const
 {
     if (!_isForumPeer)
         return _unreadCountNow;
     int total = 0;
     for (QHash<qint32, qint32>::const_iterator it = _forumTopicUnread.constBegin();
-         it != _forumTopicUnread.constEnd(); ++it)
-        total += qMax(0, it.value());
+         it != _forumTopicUnread.constEnd(); ++it) {
+        if (it.value() > 0)
+            ++total;
+    }
     return total;
+}
+
+bool MessagesModel::forumTopicsLoading() const
+{
+    return _forumTopicsLoading;
+}
+
+qint64 MessagesModel::currentForumPeerId() const
+{
+    return TgClient::getPeerId(_forumPeer.isEmpty() ? _peer : _forumPeer).toLongLong();
+}
+
+void MessagesModel::loadForumTopicsFromCache()
+{
+    _forumTopics.clear();
+    _forumTopicReadMax.clear();
+    _forumTopicPendingMax.clear();
+    _forumTopicUnread.clear();
+    _forumTopicTopMessage.clear();
+    _forumGeneralTopicId = 0;
+    const qint64 userId = _client ? _client->getUserId().toLongLong() : _userId.toLongLong();
+    const qint64 peerId = currentForumPeerId();
+    QVariantList cached;
+    if (userId == 0 || peerId == 0 || !ForumCache::load(userId, peerId, cached))
+        return;
+    for (int i = 0; i < cached.size(); ++i) {
+        const QVariantMap row = cached.at(i).toMap();
+        const qint32 id = row.value(QStringLiteral("id"), 0).toInt();
+        if (id <= 0)
+            continue;
+        _forumTopicReadMax.insert(id, row.value(QStringLiteral("readMax"), 0).toInt());
+        const qint32 top = row.value(QStringLiteral("topMessage"), 0).toInt();
+        if (top > 0)
+            _forumTopicTopMessage.insert(id, top);
+        _forumTopicUnread.insert(id, row.value(QStringLiteral("unreadCount"), 0).toInt());
+        if (id == 1)
+            _forumGeneralTopicId = id;
+    }
+    if (_forumGeneralTopicId <= 0)
+        _forumGeneralTopicId = 1;
+    _forumTopics = cached;
+}
+
+void MessagesModel::saveForumTopicsToCache()
+{
+    if (!_isForumPeer)
+        return;
+    // An empty list is only persisted after a successful server response, so
+    // a forum whose topics were all removed does not keep a stale cache.
+    if (_forumTopics.isEmpty() && !_forumTopicsReceived)
+        return;
+    const qint64 userId = _client ? _client->getUserId().toLongLong() : _userId.toLongLong();
+    const qint64 peerId = currentForumPeerId();
+    if (userId == 0 || peerId == 0)
+        return;
+    ForumCache::save(userId, peerId, _forumTopics);
+}
+
+void MessagesModel::refreshForumUnreadCount()
+{
+    if (!_isForumPeer)
+        return;
+    // Do not report 0 before the topic list is known (cold start, no cache
+    // yet): the chat list would flash an empty counter and DialogModel would
+    // persist unread=0 into the dialog cache.
+    if (_forumTopics.isEmpty() && !_forumTopicsReceived)
+        return;
+    const int unreadTopics = forumUnreadCount();
+    if (_unreadCountNow == unreadTopics)
+        return;
+    _unreadCountNow = unreadTopics;
+    emit unreadCountChanged();
 }
 
 QVariantList MessagesModel::forumTopics() const
@@ -346,6 +431,11 @@ void MessagesModel::leaveForum()
     QMutexLocker lock(&_mutex);
     if (_pendingReadMaxId > 0 || !_forumTopicPendingMax.isEmpty())
         flushReadHistory();
+    if (_forumCacheSaveTimer.isActive()) {
+        _forumCacheSaveTimer.stop();
+        if (_isForumPeer && (!_forumTopics.isEmpty() || _forumTopicsReceived))
+            saveForumTopicsToCache();
+    }
     if (!_history.isEmpty()) {
         beginResetModel();
         _history.clear();
@@ -362,11 +452,10 @@ void MessagesModel::leaveForum()
     _initialPositioned = false;
     _historyFallbackTried = false;
     _unreadAtOpen = 0;
-    _unreadCountNow = 0;
+    _unreadCountNow = forumUnreadCount();
     _firstUnreadIndex = -1;
     emit topicChanged();
     emit unreadCountChanged();
-    emit forumTopicsChanged();
 }
 
 void MessagesModel::setTopicId(qint32 topicId)
@@ -424,11 +513,13 @@ void MessagesModel::setTopicId(qint32 topicId)
             _downRequestId = _client->messagesGetReplies(_inputPeer, topicId, 0, 0, 0, MESSAGES_BATCH_SIZE);
     } else {
         _unreadAtOpen = 0;
-        _unreadCountNow = _forumTopicUnread.isEmpty() ? 0 : forumUnreadCount();
+        _unreadCountNow = forumUnreadCount();
         _topMessageId = _peer["top_message"].toInt();
     }
     emit topicChanged();
     emit unreadCountChanged();
+    if (_topicId == 0)
+        _forumCacheSaveTimer.start(200);
 }
 
 qint32 MessagesModel::topicTopMessage(qint32 topicId) const
@@ -461,11 +552,24 @@ void MessagesModel::markTopicRead()
     emit unreadCountChanged();
 }
 
+void MessagesModel::clearForumCache()
+{
+    QMutexLocker lock(&_mutex);
+    _forumCacheSaveTimer.stop();
+    ForumCache::clearAll();
+    _forumTopics.clear();
+    _forumTopicUnread.clear();
+    _forumTopicReadMax.clear();
+    _forumTopicTopMessage.clear();
+    emit forumTopicsChanged();
+}
+
 void MessagesModel::requestForumTopics()
 {
     if (!_client || !_client->isAuthorized() || !_isForumPeer || _forumTopicsRequestId.toLongLong())
         return;
     _forumTopicsLoading = true;
+    emit forumTopicsLoadingChanged();
     _forumTopicsRequestId = _client->messagesGetForumTopics(_inputPeer, 0, 0, 0, 100);
 }
 
@@ -490,6 +594,14 @@ void MessagesModel::updateTopicEntry(qint32 topicId, qint32 unread, qint32 readM
         topic["readMax"] = readMax;
     _forumTopics[index] = topic;
     emit forumTopicsChanged();
+    _forumCacheSaveTimer.start(500);
+    if (!_repliesRequest) {
+        const int unreadTopics = forumUnreadCount();
+        if (unreadTopics != _unreadCountNow) {
+            _unreadCountNow = unreadTopics;
+            emit unreadCountChanged();
+        }
+    }
 }
 
 void MessagesModel::updateTopicFromMessage(const TgObject &messageRow, qint32 topicId, bool countUnread)
@@ -509,6 +621,15 @@ void MessagesModel::updateTopicFromMessage(const TgObject &messageRow, qint32 to
     _forumTopics[index] = topic;
     if (_forumTopicTopMessage.value(topicId, 0) > 0)
         _forumTopicTopMessage.insert(topicId, qMax(_forumTopicTopMessage.value(topicId, 0), messageRow["messageId"].toInt()));
+    emit forumTopicsChanged();
+    _forumCacheSaveTimer.start(500);
+    if (!_repliesRequest) {
+        const int unreadTopics = forumUnreadCount();
+        if (unreadTopics != _unreadCountNow) {
+            _unreadCountNow = unreadTopics;
+            emit unreadCountChanged();
+        }
+    }
 }
 
 void MessagesModel::messagesGetForumTopicsResponse(TgObject data, TgLongVariant messageId)
@@ -517,7 +638,10 @@ void MessagesModel::messagesGetForumTopicsResponse(TgObject data, TgLongVariant 
     if (messageId != _forumTopicsRequestId)
         return;
     _forumTopicsRequestId = 0;
-    _forumTopicsLoading = false;
+    if (_forumTopicsLoading) {
+        _forumTopicsLoading = false;
+        emit forumTopicsLoadingChanged();
+    }
     if (!_isForumPeer)
         return;
 
@@ -530,8 +654,13 @@ void MessagesModel::messagesGetForumTopicsResponse(TgObject data, TgLongVariant 
 
     _forumTopicsReceived = true;
     _forumGeneralTopicId = 0;
+    // The response is authoritative for the topic list: drop stale topics
+    // loaded from cache (e.g. deleted topics) before repopulating. Pending
+    // read boundaries are preserved until flushReadHistory reports them.
+    _forumTopicReadMax.clear();
+    _forumTopicUnread.clear();
+    _forumTopicTopMessage.clear();
     qint32 unreadTopics = 0;
-    qint32 sumUnread = 0;
     QVariantList topicRows;
     for (qint32 i = 0; i < topics.size(); ++i) {
         TgObject topic = topics[i].toMap();
@@ -541,11 +670,11 @@ void MessagesModel::messagesGetForumTopicsResponse(TgObject data, TgLongVariant 
         const qint32 readIn = topic["read_inbox_max_id"].toInt();
         const qint32 top = topic["top_message"].toInt();
         const qint32 unread = topic["unread_count"].toInt();
-        _forumTopicReadMax.insert(id, qMax(_forumTopicReadMax.value(id, readIn), readIn));
+        _forumTopicReadMax.insert(id, qMax(qMax(_forumTopicReadMax.value(id, readIn), readIn),
+                                            _forumTopicPendingMax.value(id, 0)));
         if (top > 0)
             _forumTopicTopMessage.insert(id, qMax(_forumTopicTopMessage.value(id, 0), top));
         _forumTopicUnread.insert(id, unread);
-        sumUnread += unread;
         if (unread > 0)
             ++unreadTopics;
         if (id == 1)
@@ -612,13 +741,13 @@ void MessagesModel::messagesGetForumTopicsResponse(TgObject data, TgLongVariant 
     }
     if (_forumGeneralTopicId <= 0)
         _forumGeneralTopicId = 1;
-    Q_UNUSED(unreadTopics);
     _forumTopics = topicRows;
-    _unreadAtOpen = sumUnread;
-    _unreadCountNow = sumUnread;
+    _unreadAtOpen = unreadTopics;
+    _unreadCountNow = unreadTopics;
     emit forumTopicsChanged();
     emit unreadCountChanged();
-    emit forumUnreadCountChanged(sumUnread);
+    emit forumUnreadCountChanged(unreadTopics);
+    _forumCacheSaveTimer.start(300);
     updateUnreadAnchor();
     maybeEmitInitialPosition();
 }
@@ -1153,7 +1282,10 @@ void MessagesModel::handleRpcError(qint32 errorCode, QString errorMessage, TgLon
     }
     if (messageId == _forumTopicsRequestId) {
         _forumTopicsRequestId = 0;
-        _forumTopicsLoading = false;
+        if (_forumTopicsLoading) {
+            _forumTopicsLoading = false;
+            emit forumTopicsLoadingChanged();
+        }
     }
     maybeEmitInitialPosition();
 }
@@ -1220,6 +1352,8 @@ void MessagesModel::updateUnreadAnchor()
     _firstUnreadIndex = firstUnread;
     _lastUnreadIndex = lastUnread;
     _maxUnreadId = maxUnreadId;
+    if (_isForumPeer && !_repliesRequest)
+        _unreadCountNow = forumUnreadCount();
     emit unreadCountChanged();
     if (_isForumPeer)
         emit forumUnreadCountChanged(forumUnreadCount());
@@ -1663,6 +1797,13 @@ void MessagesModel::handleDisconnected()
 
     _upRequestId = 0;
     _downRequestId = 0;
+    if (_forumTopicsRequestId.toLongLong()) {
+        _forumTopicsRequestId = 0;
+        if (_forumTopicsLoading) {
+            _forumTopicsLoading = false;
+            emit forumTopicsLoadingChanged();
+        }
+    }
 }
 
 void MessagesModel::handleMessageChanged(TgLongVariant oldMsg, TgLongVariant newMsg)
@@ -1841,8 +1982,10 @@ void MessagesModel::gotUpdate(TgObject update, TgLongVariant messageId, TgList u
                     updateTopicFromMessage(messageRow, effectiveTopic, true);
                 if (_repliesRequest && effectiveTopic == _topicId)
                     ++_unreadCountNow;
-                else if (!_repliesRequest)
+                else if (!_repliesRequest) {
                     _unreadCountNow = forumUnreadCount();
+                    emit unreadCountChanged();
+                }
             } else {
                 _forumTopicTopMessage.insert(effectiveTopic, qMax(_forumTopicTopMessage.value(effectiveTopic, 0), messageRow["messageId"].toInt()));
                 if (findForumTopic(effectiveTopic) >= 0)
