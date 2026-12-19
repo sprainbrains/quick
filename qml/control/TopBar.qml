@@ -13,6 +13,7 @@ Item {
     property string forumAvatar: ""
     property string forumTooltip: ""
     property bool peerHeaderForum: false
+    property bool peerHeaderEmoji: false
     property bool forumHeaderForum: false
 
     id: topBarRoot
@@ -22,6 +23,21 @@ Item {
     anchors.left: parent.left
     anchors.right: parent.right
     state: (currentState == "CHAT" || currentState == "TOPICS") ? "BACK" : currentState
+
+    Connections {
+        target: messagesModel
+        onTopicChanged: {
+            if (messagesModel.topicId > 0) {
+                peerTitle = messagesModel.topicTitle;
+                peerThumbnailColor = messagesModel.topicColor;
+                peerThumbnailText = messagesModel.topicAvatarText;
+                peerAvatar = messagesModel.topicEmojiPath;
+                peerHeaderEmoji = messagesModel.topicEmojiPath.length > 0;
+                peerTooltip = messagesModel.topicSubtitle;
+                peerHeaderForum = true;
+            }
+        }
+    }
 
     Component.onCompleted: {
         platformUtils.windowsExtendFrameIntoClientArea(0, height, 0, 0);
@@ -132,13 +148,16 @@ Item {
                 id: avatarImage
                 visible: peerAvatar.length != 0
 
-                anchors.left: parent.left
+                anchors.horizontalCenter: peerHeaderEmoji ? avatarRect.horizontalCenter : undefined
                 anchors.verticalCenter: parent.verticalCenter
-                anchors.leftMargin: avatarRect.anchors.leftMargin
+                anchors.left: peerHeaderEmoji ? undefined : parent.left
+                anchors.leftMargin: peerHeaderEmoji ? 0 : avatarRect.anchors.leftMargin
 
-                width: 30 * kgScaling
+                width: peerHeaderEmoji ? avatarRect.width * 0.66 : 30 * kgScaling
                 height: width
                 smooth: true
+                sourceSize.width: Math.ceil(60 * kgScaling)
+                sourceSize.height: Math.ceil(60 * kgScaling)
 
                 asynchronous: true
                 source: peerAvatar
@@ -301,6 +320,7 @@ Item {
     property string currentState: "MENU"
 
     function setPeerHeader(title, thumbnailColor, thumbnailText, avatar, tooltip, forum) {
+        peerHeaderEmoji = false;
         peerTitle = title;
         peerThumbnailColor = thumbnailColor;
         peerThumbnailText = thumbnailText;

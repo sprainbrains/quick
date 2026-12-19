@@ -56,6 +56,11 @@ MessagesModel::MessagesModel(QObject *parent)
     , _isForumPeer(false)
     , _topicId(0)
     , _topicTitle()
+    , _topicSubtitle()
+    , _topicAvatarText()
+    , _topicEmojiPath()
+    , _topicColor()
+    , _topicMessageCount(0)
     , _forumPeer()
     , _forumInputPeer()
     , _repliesRequest(false)
@@ -154,6 +159,11 @@ void MessagesModel::resetState()
     _forumCacheSaveTimer.stop();
     _topicId = 0;
     _topicTitle.clear();
+    _topicSubtitle.clear();
+    _topicAvatarText.clear();
+    _topicEmojiPath.clear();
+    _topicColor = QColor();
+    _topicMessageCount = 0;
     _forumPeer = TgObject();
     _forumInputPeer = TgObject();
     _repliesRequest = false;
@@ -316,11 +326,6 @@ qint32 MessagesModel::topicId() const
     return _topicId;
 }
 
-QString MessagesModel::topicTitle() const
-{
-    return _topicTitle;
-}
-
 bool MessagesModel::forumMode() const
 {
     return _isForumPeer;
@@ -369,6 +374,12 @@ void MessagesModel::loadForumTopicsFromCache()
         const qint32 id = row.value(QStringLiteral("id"), 0).toInt();
         if (id <= 0)
             continue;
+        if (row.value(QStringLiteral("avatarText")).toString().isEmpty())
+            row[QStringLiteral("avatarText")] = AvatarDownloader::getAvatarText(row.value(QStringLiteral("title")).toString());
+        if (!row.contains(QStringLiteral("emojiId")))
+            row[QStringLiteral("emojiId")] = 0;
+        if (!row.contains(QStringLiteral("emojiPath")))
+            row[QStringLiteral("emojiPath")] = QString();
         const qint64 emojiId = row.value(QStringLiteral("emojiId"), 0).toLongLong();
         if (emojiId != 0 && _avatarDownloader) {
             const QString emojiPath = _avatarDownloader->topicEmojiPath(emojiId);
@@ -388,6 +399,7 @@ void MessagesModel::loadForumTopicsFromCache()
         _forumTopicUnread.insert(id, row.value(QStringLiteral("unreadCount"), 0).toInt());
         if (id == 1)
             _forumGeneralTopicId = id;
+        cached[i] = row;
     }
     if (_forumGeneralTopicId <= 0)
         _forumGeneralTopicId = 1;
@@ -430,6 +442,27 @@ QVariantList MessagesModel::forumTopics() const
     return _forumTopics;
 }
 
+QString MessagesModel::formatCompactCount(qint32 count)
+{
+    if (count < 0)
+        count = 0;
+    if (count < 10000)
+        return QString::number(count);
+    QString number;
+    if (count < 999950) {
+        number = QString::number(count / 1000.0, 'f', 1);
+        if (number.endsWith(QStringLiteral(".0")))
+            number.chop(2);
+        number.replace(QLatin1Char('.'), QLatin1Char(','));
+        return number + QString::fromUtf8("Т");
+    }
+    number = QString::number(count / 1000000.0, 'f', 1);
+    if (number.endsWith(QStringLiteral(".0")))
+        number.chop(2);
+    number.replace(QLatin1Char('.'), QLatin1Char(','));
+    return number + QString::fromUtf8("М");
+}
+
 void MessagesModel::setTopicTitle(const QString &title)
 {
     QMutexLocker lock(&_mutex);
@@ -437,6 +470,53 @@ void MessagesModel::setTopicTitle(const QString &title)
         return;
     _topicTitle = title;
     emit topicChanged();
+}
+
+void MessagesModel::setTopicInfo(const QString &title, const QString &avatarText, const QString &emojiPath,
+                                 const QColor &color, const QString &subtitle)
+{
+    QMutexLocker lock(&_mutex);
+    _topicTitle = title;
+    _topicAvatarText = avatarText;
+    _topicEmojiPath = emojiPath;
+    _topicColor = color;
+    if (!subtitle.isEmpty())
+        _topicSubtitle = subtitle;
+    else if (_topicSubtitle.isEmpty()) {
+        const int index = findForumTopic(_topicId);
+        if (index >= 0) {
+            const QVariantMap row = _forumTopics.at(index).toMap();
+            const qint32 count = row.value(QStringLiteral("messageCount"), 0).toInt();
+            if (count > 0)
+                _topicSubtitle = tr("%1 messages").arg(formatCompactCount(count));
+        }
+    }
+    emit topicChanged();
+}
+
+QString MessagesModel::topicTitle() const
+{
+    return _topicTitle;
+}
+
+QString MessagesModel::topicSubtitle() const
+{
+    return _topicSubtitle;
+}
+
+QString MessagesModel::topicAvatarText() const
+{
+    return _topicAvatarText;
+}
+
+QString MessagesModel::topicEmojiPath() const
+{
+    return _topicEmojiPath;
+}
+
+QColor MessagesModel::topicColor() const
+{
+    return _topicColor;
 }
 
 void MessagesModel::leaveForum()
@@ -456,6 +536,11 @@ void MessagesModel::leaveForum()
     }
     _topicId = 0;
     _topicTitle.clear();
+    _topicSubtitle.clear();
+    _topicAvatarText.clear();
+    _topicEmojiPath.clear();
+    _topicColor = QColor();
+    _topicMessageCount = 0;
     _repliesRequest = false;
     _repliesCount = 0;
     _upRequestId = 0;
@@ -486,6 +571,22 @@ void MessagesModel::setTopicId(qint32 topicId)
         endResetModel();
     }
     _topicId = topicId;
+    _topicSubtitle.clear();
+    _topicAvatarText.clear();
+    _topicEmojiPath.clear();
+    _topicColor = QColor();
+    _topicMessageCount = 0;
+    if (topicId > 0) {
+        const int cachedIndex = findForumTopic(topicId);
+        if (cachedIndex >= 0) {
+            const QVariantMap cachedTopic = _forumTopics.at(cachedIndex).toMap();
+            const qint32 cachedCount = cachedTopic.value(QStringLiteral("messageCount"), 0).toInt();
+            if (cachedCount > 0) {
+                _topicMessageCount = cachedCount;
+                _topicSubtitle = tr("%1 messages").arg(formatCompactCount(cachedCount));
+            }
+        }
+    }
     _repliesRequest = false;
     _repliesCount = 0;
     _upRequestId = 0;
@@ -712,7 +813,7 @@ void MessagesModel::messagesGetForumTopicsResponse(TgObject data, TgLongVariant 
         row["emojiPath"] = emojiId != 0 && _avatarDownloader ? _avatarDownloader->topicEmojiPath(emojiId) : QString();
         if (emojiId != 0 && _avatarDownloader && row["emojiPath"].toString().isEmpty())
             _avatarDownloader->requestTopicEmoji(emojiId);
-        row["avatarText"] = emojiId == 0 ? AvatarDownloader::getAvatarText(topic["title"].toString()) : QString();
+        row["avatarText"] = AvatarDownloader::getAvatarText(topic["title"].toString());
         row["messageSenderName"] = QString();
         row["messageSenderColor"] = color;
         row["messageText"] = QString();
@@ -893,6 +994,22 @@ void MessagesModel::messagesGetHistoryResponse(TgObject data, TgLongVariant mess
 
 void MessagesModel::handleHistoryResponse(TgObject data, TgLongVariant messageId)
 {
+    if (_repliesRequest && _topicId > 0) {
+        const qint32 count = data["count"].toInt();
+        if (count > 0 && count != _topicMessageCount) {
+            _topicMessageCount = count;
+            _topicSubtitle = tr("%1 messages").arg(formatCompactCount(count));
+            const int index = findForumTopic(_topicId);
+            if (index >= 0) {
+                QVariantMap row = _forumTopics.at(index).toMap();
+                row[QStringLiteral("messageCount")] = count;
+                _forumTopics[index] = row;
+                emit forumTopicsChanged();
+                _forumCacheSaveTimer.start(500);
+            }
+            emit topicChanged();
+        }
+    }
     TgList messages = data["messages"].toList();
     TgList chats = data["chats"].toList();
     TgList users = data["users"].toList();
@@ -1000,6 +1117,22 @@ void MessagesModel::handleHistoryResponse(TgObject data, TgLongVariant messageId
 
 void MessagesModel::handleHistoryResponseUpwards(TgObject data, TgLongVariant messageId)
 {
+    if (_repliesRequest && _topicId > 0) {
+        const qint32 count = data["count"].toInt();
+        if (count > 0 && count != _topicMessageCount) {
+            _topicMessageCount = count;
+            _topicSubtitle = tr("%1 messages").arg(formatCompactCount(count));
+            const int index = findForumTopic(_topicId);
+            if (index >= 0) {
+                QVariantMap row = _forumTopics.at(index).toMap();
+                row[QStringLiteral("messageCount")] = count;
+                _forumTopics[index] = row;
+                emit forumTopicsChanged();
+                _forumCacheSaveTimer.start(500);
+            }
+            emit topicChanged();
+        }
+    }
     TgList messages = data["messages"].toList();
     TgList chats = data["chats"].toList();
     TgList users = data["users"].toList();
@@ -1720,6 +1853,10 @@ void MessagesModel::emojiIconDownloaded(TgLongVariant emojiId, QString filePath)
         row[QStringLiteral("emojiPath")] = filePath;
         _forumTopics[i] = row;
         changed = true;
+        if (_topicId > 0 && findForumTopic(_topicId) == i && _topicEmojiPath != filePath) {
+            _topicEmojiPath = filePath;
+            emit topicChanged();
+        }
     }
     // Also refresh cached topics on disk via the normal save timer.
     if (changed) {

@@ -139,7 +139,7 @@ public:
             return;
         QDataStream out(&file);
         out.setVersion(QDataStream::Qt_5_6);
-        out << (quint32) 0x4b47444c << (quint32) 2 << userId << complete << offsets
+        out << (quint32) 0x4b47444c << (quint32) 3 << userId << complete << offsets
             << compactRows << QVariantList() << QVariantList();
         if (out.status() != QDataStream::Ok) {
             file.cancelWriting();
@@ -609,7 +609,7 @@ void DialogsModel::loadCache(qint64 userId)
     bool cachedComplete = false;
     TgObject cachedOffsets;
     in >> magic >> version >> cachedUserId >> cachedComplete >> cachedOffsets;
-    if (magic != 0x4b47444c || version != 2 || cachedUserId != userId) {
+    if (magic != 0x4b47444c || version != 3 || cachedUserId != userId) {
         file.close();
         return;
     }

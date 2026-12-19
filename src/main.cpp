@@ -109,6 +109,13 @@ KG_MAIN_EXPORT int main(int argc, char *argv[])
     KG_APPLICATION::setOrganizationDomain("kg.crx.moe");
 #endif
 
+    // Bundle an emoji font so emoji in chat titles, topics and user names
+    // render on systems without a color emoji font installed.
+    {
+        const int emojiFontId = QFontDatabase::addApplicationFont(QStringLiteral(":/fonts/NotoEmoji.ttf"));
+        Q_UNUSED(emojiFontId);
+    }
+
     QTextCodec *codec = QTextCodec::codecForName("UTF-8");
 #if QT_VERSION < 0x050000
     QTextCodec::setCodecForTr(codec);

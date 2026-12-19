@@ -10,7 +10,7 @@
 #include "avatardownloader.h"
 
 static const quint32 FORUM_CACHE_MAGIC = 0x4b474654; // KGFT
-static const quint32 FORUM_CACHE_VERSION = 1;
+static const quint32 FORUM_CACHE_VERSION = 2;
 
 namespace ForumCache {
 

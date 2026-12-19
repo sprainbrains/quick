@@ -21,6 +21,10 @@ class MessagesModel : public QAbstractListModel
     Q_PROPERTY(int unreadCount READ unreadCount NOTIFY unreadCountChanged)
     Q_PROPERTY(int topicId READ topicId WRITE setTopicId NOTIFY topicChanged)
     Q_PROPERTY(QString topicTitle READ topicTitle NOTIFY topicChanged)
+    Q_PROPERTY(QString topicSubtitle READ topicSubtitle NOTIFY topicChanged)
+    Q_PROPERTY(QString topicAvatarText READ topicAvatarText NOTIFY topicChanged)
+    Q_PROPERTY(QString topicEmojiPath READ topicEmojiPath NOTIFY topicChanged)
+    Q_PROPERTY(QColor topicColor READ topicColor NOTIFY topicChanged)
     Q_PROPERTY(bool forumMode READ forumMode NOTIFY forumModeChanged)
     Q_PROPERTY(QVariantList forumTopics READ forumTopics NOTIFY forumTopicsChanged)
     Q_PROPERTY(int forumUnreadCount READ forumUnreadCount NOTIFY forumUnreadCountChanged)
@@ -68,6 +72,11 @@ private:
     // peer (temporary InputPeerChannel for the topic's own id).
     qint32 _topicId;
     QString _topicTitle;
+    QString _topicSubtitle;
+    QString _topicAvatarText;
+    QString _topicEmojiPath;
+    QColor _topicColor;
+    qint32 _topicMessageCount;
     TgObject _forumPeer;
     TgObject _forumInputPeer;
     bool _repliesRequest;
@@ -191,7 +200,13 @@ public slots:
     qint32 topicId() const;
     void setTopicId(qint32 topicId);
     void setTopicTitle(const QString &title);
+    Q_INVOKABLE void setTopicInfo(const QString &title, const QString &avatarText, const QString &emojiPath, const QColor &color, const QString &subtitle);
     QString topicTitle() const;
+    QString topicSubtitle() const;
+    QString topicAvatarText() const;
+    QString topicEmojiPath() const;
+    QColor topicColor() const;
+    static QString formatCompactCount(qint32 count);
     bool forumMode() const;
     QVariantList forumTopics() const;
     int forumUnreadCount() const;

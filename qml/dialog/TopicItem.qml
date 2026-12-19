@@ -19,9 +19,8 @@ Item {
     property color messageSenderColor: "#8D8D8D"
 
     function openTopic() {
-        topBar.setPeerHeader(title, topicColor, avatarText, "", qsTr("topic"), true);
-        messagesModel.setTopicTitle(title);
         messagesModel.topicId = topicId;
+        messagesModel.setTopicInfo(title, avatarText, emojiPath, topicColor, "");
         mainScreen.state = "CHAT";
     }
 
@@ -53,18 +52,8 @@ Item {
         radius: width * 0.28
 
         Text {
-            anchors.centerIn: parent
-            visible: emojiPath.length == 0 && emojiChar.length > 0
-            text: emojiChar
-            color: "#FFFFFF"
-            font.pixelSize: 14 * kgScaling
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-        }
-
-        Text {
             anchors.fill: parent
-            visible: emojiPath.length == 0 && emojiChar.length == 0
+            visible: !(emojiPath.length > 0 && emojiImage.status === Image.Ready)
             text: avatarText
             color: "#FFFFFF"
             font.bold: true
