@@ -3,7 +3,7 @@ Summary:    Telegram client for Aurora OS
 Version:    1.5.0
 Release:    1
 Group:      Qt/Qt
-License:    GPL-3.0-or-later
+License:    GPL-3.0-or-later AND OFL-1.1
 URL:        https://github.com/kutegram/quick
 Source0:    %{name}-%{version}.tar.bz2
 

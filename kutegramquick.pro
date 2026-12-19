@@ -158,6 +158,10 @@ equals(kg_aurora, true) {
     qmlfiles.files = qml
     qmlfiles.path = /usr/share/$${TARGET}
 
+    emojilicense.files = fonts/OFL.txt
+    emojilicense.path = /usr/share/$${TARGET}
+    INSTALLS += emojilicense
+
     AURORAAPP_ICONS = 86x86 108x108 128x128 172x172
     for(size, AURORAAPP_ICONS) {
         icon$${size}.files = icons/$${size}/$${TARGET}.png
