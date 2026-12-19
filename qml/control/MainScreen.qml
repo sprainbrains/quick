@@ -86,12 +86,21 @@ Item {
         }
 
         onScrollToUnread: {
+            // Position the first unread message near the top of the viewport
+            // so the unread block is visible and the badge can be followed.
             messagePage.messagesView.positionViewAtIndex(index, ListView.Beginning);
             messagePage.markVisibleRead();
         }
 
         onReadHistoryProgress: {
-            dialogsModel.markPeerReadProgress(maxId, newlyRead, clearAll);
+            // The unread counter is already updated from MessagesModel
+            // (onUnreadCountChanged); here we only advance the read boundary
+            // and clear unread flags when requested.
+            dialogsModel.markPeerReadProgress(maxId, 0, clearAll);
+        }
+
+        onUnreadCountChanged: {
+            dialogsModel.setPeerUnreadCount(messagesModel.unreadCount);
         }
 
         onScrollForNew: {

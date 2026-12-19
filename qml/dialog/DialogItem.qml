@@ -6,8 +6,8 @@ Item {
     readonly property real lineHeight: Math.ceil(12 * kgScaling * 1.35)
 
     function openDialog() {
-        messagesModel.peer = peerBytes;
         dialogsModel.setActivePeer(peerBytes);
+        messagesModel.peer = peerBytes;
         topBar.peerTitle = title;
         topBar.peerThumbnailColor = thumbnailColor;
         topBar.peerThumbnailText = thumbnailText;

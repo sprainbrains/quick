@@ -250,10 +250,56 @@ void DialogsModel::setActivePeer(const QVariant &peerBytes)
     _activePeer = bytes.isEmpty() ? TgObject() : qDeserialize(bytes).toMap();
 }
 
+void DialogsModel::setPeerUnreadCount(qint32 unreadCount)
+{
+    QMutexLocker lock(&_mutex);
+    if (ID(_activePeer) == 0 || unreadCount < 0)
+        return;
+    qint32 row = -1;
+    for (qint32 i = 0; i < _dialogs.size(); ++i) {
+        if (samePeer(_dialogs.at(i)["peer"].toMap(), _activePeer)) {
+            row = i;
+            break;
+        }
+    }
+    if (row < 0)
+        return;
+    TgObject &dialog = _dialogs[row];
+    const int oldUnread = dialog["unread_count"].toInt();
+    const bool oldMark = dialog["unread_mark"].toBool();
+    const int newUnread = qMax(0, unreadCount);
+    const bool newMark = newUnread > 0 ? oldMark : false;
+    if (newUnread == oldUnread && newMark == oldMark)
+        return;
+    dialog["unread_count"] = newUnread;
+    dialog["unread_mark"] = newMark;
+    if (newUnread == 0) {
+        dialog["unread_mentions_count"] = 0;
+        dialog["unread_reactions_count"] = 0;
+        dialog["unread_poll_votes_count"] = 0;
+    }
+    dialog["folderRevision"] = -1;
+    const QByteArray oldBytes = dialog["peerBytes"].toByteArray();
+    if (!oldBytes.isEmpty()) {
+        TgObject peerState = qDeserialize(oldBytes).toMap();
+        peerState["unread_count"] = newUnread;
+        peerState["unread_mark"] = newMark;
+        if (newUnread == 0) {
+            peerState["unread_mentions_count"] = 0;
+            peerState["unread_reactions_count"] = 0;
+            peerState["unread_poll_votes_count"] = 0;
+        }
+        dialog["peerBytes"] = qSerialize(peerState);
+    }
+    emit dataChanged(index(row), index(row));
+    notifyFoldersUnread();
+    scheduleCacheSave();
+}
+
 void DialogsModel::markPeerReadProgress(qint32 maxId, qint32 newlyRead, bool clearAll)
 {
     QMutexLocker lock(&_mutex);
-    if (ID(_activePeer) == 0 || maxId <= 0)
+    if (ID(_activePeer) == 0 || (maxId <= 0 && newlyRead <= 0 && !clearAll))
         return;
     qint32 row = -1;
     for (qint32 i = 0; i < _dialogs.size(); ++i) {
@@ -272,12 +318,17 @@ void DialogsModel::markPeerReadProgress(qint32 maxId, qint32 newlyRead, bool cle
     const int oldUnread = dialog["unread_count"].toInt();
     const bool oldMark = dialog["unread_mark"].toBool();
     int newUnread = oldUnread;
+    // The MessagesModel already maintains the live unread counter
+    // (setPeerUnreadCount). Here only the chat's read boundary and unread
+    // mark are advanced so a thread/last message eventually hits the read
+    // boundary. If no live updates arrived (e.g. a resumed session), reuse
+    // the passed newlyRead delta as a fallback.
     if (newUnread > 0 && newlyRead > 0)
         newUnread = qMax(0, newUnread - newlyRead);
-    if (clearAll || (top > 0 && newRead >= top))
+    if (clearAll || (top > 0 && maxId > 0 && newRead >= top))
         newUnread = 0;
     bool newMark = oldMark;
-    if (newUnread == 0 || clearAll || (top > 0 && newRead >= top))
+    if (newUnread == 0 || clearAll || (top > 0 && maxId > 0 && newRead >= top))
         newMark = false;
 
     if (newRead == oldRead && newUnread == oldUnread && newMark == oldMark)

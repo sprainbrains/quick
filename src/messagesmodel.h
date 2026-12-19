@@ -14,6 +14,7 @@ class MessagesModel : public QAbstractListModel
     Q_PROPERTY(QObject* client READ client WRITE setClient)
     Q_PROPERTY(QObject* avatarDownloader READ avatarDownloader WRITE setAvatarDownloader)
     Q_PROPERTY(QByteArray peer READ peer WRITE setPeer)
+    Q_PROPERTY(int unreadCount READ unreadCount NOTIFY unreadCountChanged)
 
 private:
     QMutex _mutex;
@@ -36,13 +37,25 @@ private:
     qint32 _pendingReadMaxId;
     qint32 _pendingReadNewCount;
     qint32 _lastUnreadIndex;
+    qint32 _firstUnreadIndex;
     qint32 _maxUnreadId;
     qint32 _unreadAtOpen;
     qint32 _sessionReadCount;
+    qint32 _unreadCountNow;
     bool _pendingReadClearsAll;
     qint32 _topMessageId;
     bool _initialPositioned;
+    bool _historyFallbackTried;
     bool _isChannelPeer;
+    bool _isForumPeer;
+    bool _forumTopicsLoading;
+    bool _forumTopicsReceived;
+    qint32 _forumGeneralTopicId;
+    TgLongVariant _forumTopicsRequestId;
+    QHash<qint32, qint32> _forumTopicReadMax;
+    QHash<qint32, qint32> _forumTopicPendingMax;
+    QHash<qint32, qint32> _forumTopicUnread;
+    QHash<qint32, qint32> _forumTopicTopMessage;
     TgObject _inputChannel;
     QTimer _readTimer;
 
@@ -107,6 +120,7 @@ signals:
     void scrollToUnread(qint32 index);
     void peerReset();
     void readHistoryProgress(qint32 maxId, qint32 newlyRead, bool clearAll);
+    void unreadCountChanged();
     void downloadUpdated(qint32 messageId, qint32 state, QString filePath);
     void draftChanged(QString draft);
     void uploadingProgress(qint32 progress);
@@ -117,6 +131,7 @@ signals:
 public slots:
     void authorized(TgLongVariant userId);
     void messagesGetHistoryResponse(TgObject data, TgLongVariant messageId);
+    void messagesGetForumTopicsResponse(TgObject data, TgLongVariant messageId);
     void avatarDownloaded(TgLongVariant photoId, QString filePath);
     void photoDownloaded(TgLongVariant photoId, QString filePath);
 
@@ -138,6 +153,9 @@ public slots:
     void handleRpcError(qint32 errorCode, QString errorMessage, TgLongVariant messageId);
 
     Q_INVOKABLE void markVisibleRead(qint32 firstIndex, qint32 lastIndex);
+    Q_INVOKABLE void jumpToUnread();
+    Q_INVOKABLE void markAllRead();
+    int unreadCount() const;
 
     bool canFetchMoreDownwards() const;
     void fetchMoreDownwards();
@@ -148,6 +166,10 @@ public slots:
     void flushReadHistory();
     void updateUnreadAnchor();
     void maybeEmitInitialPosition();
+    void requestForumTopics();
+    qint32 rowTopicId(const TgObject &row, qint32 messageId) const;
+    qint32 rowReadBoundary(const TgObject &row, qint32 &topicId) const;
+    bool rowIsUnread(const TgObject &row) const;
     void linkActivated(QString link, qint32 index);
     void openUrl(QString link);
     void downloadFile(qint32 index);
