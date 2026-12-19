@@ -256,6 +256,12 @@ void DialogsModel::setActivePeer(const QVariant &peerBytes)
     QMutexLocker lock(&_mutex);
     const QByteArray bytes = peerBytes.toByteArray();
     _activePeer = bytes.isEmpty() ? TgObject() : qDeserialize(bytes).toMap();
+    emit activePeerChanged();
+}
+
+QByteArray DialogsModel::activePeerBytes() const
+{
+    return qSerialize(_activePeer);
 }
 
 void DialogsModel::setPeerUnreadCount(qint32 unreadCount)
@@ -443,6 +449,7 @@ QHash<int, QByteArray> DialogsModel::dialogRoleNames()
     roles[UnreadCountRole] = "unreadCount";
     roles[UnreadMarkRole] = "unreadMark";
     roles[PinnedRole] = "pinned";
+    roles[IsForumRole] = "isForum";
 
     return roles;
 }
@@ -731,6 +738,8 @@ QVariant DialogsModel::data(const QModelIndex &index, int role) const
         return row["unread_mark"].toBool();
     if (role == PinnedRole)
         return row["pinned"].toBool();
+    if (role == IsForumRole)
+        return row["peer"].toMap()["forum"].toBool();
 
     return row[roleNames()[role]];
 }

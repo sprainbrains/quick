@@ -7,6 +7,11 @@ Item {
     property string peerThumbnailText: ""
     property string peerAvatar: ""
     property string peerTooltip: ""
+    property string forumTitle: ""
+    property color forumThumbnailColor: "#00000000"
+    property string forumThumbnailText: ""
+    property string forumAvatar: ""
+    property string forumTooltip: ""
 
     id: topBarRoot
     height: 40 * kgScaling
@@ -14,7 +19,7 @@ Item {
     anchors.top: parent.top
     anchors.left: parent.left
     anchors.right: parent.right
-    state: currentState == "CHAT" ? "BACK" : currentState
+    state: (currentState == "CHAT" || currentState == "TOPICS") ? "BACK" : currentState
 
     Component.onCompleted: {
         platformUtils.windowsExtendFrameIntoClientArea(0, height, 0, 0);
@@ -242,6 +247,24 @@ Item {
                 }
             },
             State {
+                name: "TOPICS"
+                PropertyChanges {
+                    target: folderList
+                    opacity: 0
+                    anchors.leftMargin: -folderList.width
+                }
+                PropertyChanges {
+                    target: peerHeader
+                    opacity: 1
+                    anchors.leftMargin: 0
+                }
+                PropertyChanges {
+                    target: appNameText
+                    opacity: 0
+                    anchors.leftMargin: -appNameText.width
+                }
+            },
+            State {
                 name: "MENU"
                 PropertyChanges {
                     target: folderList
@@ -275,7 +298,47 @@ Item {
 
     property string currentState: "MENU"
 
+    function saveForumHeader() {
+        forumTitle = peerTitle;
+        forumThumbnailColor = peerThumbnailColor;
+        forumThumbnailText = peerThumbnailText;
+        forumAvatar = peerAvatar;
+        forumTooltip = peerTooltip;
+    }
+
+    function restoreForumHeader() {
+        peerTitle = forumTitle;
+        peerThumbnailColor = forumThumbnailColor;
+        peerThumbnailText = forumThumbnailText;
+        peerAvatar = forumAvatar;
+        peerTooltip = forumTooltip;
+    }
+
     function menuButtonClicked() {
+        if (currentState == "CHAT" && messagesModel.forumMode) {
+            // Back from a forum topic (and from the forum view) returns to
+            // the chat list unless we are coming from a topic list.
+            if (messagesModel.topicId) {
+                messagesModel.flushReadHistory();
+                messagesModel.topicId = 0;
+                restoreForumHeader();
+                mainScreen.state = "TOPICS";
+                mainScreen.backToTopics();
+                return;
+            }
+            messagesModel.flushReadHistory();
+            messagesModel.leaveForum();
+            restoreForumHeader();
+            currentState = "MENU";
+            mainScreen.state = "MENU";
+            return;
+        }
+        if (currentState == "TOPICS") {
+            messagesModel.leaveForum();
+            currentState = "MENU";
+            mainScreen.state = "MENU";
+            return;
+        }
         if (currentState == "MENU") {
             currentState = "BACK";
             drawer.opened = true;
@@ -292,7 +355,7 @@ Item {
         anchors.left: parent.left
         anchors.bottom: parent.bottom
         width: height
-        state: currentState == "CHAT" ? "BACK" : currentState
+        state: (currentState == "CHAT" || currentState == "TOPICS") ? "BACK" : currentState
 
         Image {
             id: menuImage

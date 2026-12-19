@@ -1,4 +1,5 @@
 import QtQuick 2.0
+import QtGraphicalEffects 1.0
 
 Item {
     width: 240
@@ -9,6 +10,8 @@ Item {
         // Finish reporting read progress for the previously opened chat while
         // it is still the active peer in DialogsModel, then switch both.
         messagesModel.flushReadHistory();
+        if (messagesModel.forumMode)
+            messagesModel.leaveForum();
         dialogsModel.setActivePeer(peerBytes);
         messagesModel.peer = peerBytes;
         topBar.peerTitle = title;
@@ -16,7 +19,17 @@ Item {
         topBar.peerThumbnailText = thumbnailText;
         topBar.peerAvatar = avatar;
         topBar.peerTooltip = tooltip;
-        mainScreen.state = "CHAT";
+        // Forums show the list of topics instead of the chat history.
+        if (messagesModel.forumMode) {
+            topBar.saveForumHeader();
+            messagesModel.setForumPeer(peerBytes);
+            mainScreen.state = "TOPICS";
+            mainScreen.inTopics = true;
+        } else {
+            topBar.forumTitle = "";
+            mainScreen.inTopics = false;
+            mainScreen.state = "CHAT";
+        }
     }
 
     MouseArea {
@@ -61,7 +74,7 @@ Item {
         smooth: true
 
         color: thumbnailColor
-        radius: width / 2
+        radius: isForum ? width / 3 : width / 2
 
         Text {
             anchors.fill: parent
@@ -76,7 +89,7 @@ Item {
 
     Image {
         id: avatarImage
-        visible: avatar.length != 0
+        visible: avatar.length != 0 && !isForum
 
         anchors.left: parent.left
         anchors.verticalCenter: parent.verticalCenter
@@ -90,6 +103,18 @@ Item {
 
         asynchronous: true
         source: avatar
+    }
+
+    OpacityMask {
+        id: forumAvatarMask
+        visible: avatar.length != 0 && isForum
+        anchors.fill: avatarImage
+        source: avatarImage
+        maskSource: Rectangle {
+            width: forumAvatarMask.width
+            height: forumAvatarMask.height
+            radius: width / 3
+        }
     }
 
     Column {

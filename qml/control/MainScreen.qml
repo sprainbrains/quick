@@ -18,6 +18,12 @@ Item {
         foldersModel.clearCache();
     }
 
+    property bool inTopics: false
+
+    function backToTopics() {
+        inTopics = true;
+    }
+
     states: [
         State {
             name: "MENU"
@@ -25,12 +31,31 @@ Item {
                 target: messagePage
                 anchors.leftMargin: mainScreen.width
             }
+            PropertyChanges {
+                target: topicPage
+                anchors.leftMargin: mainScreen.width
+            }
+        },
+        State {
+            name: "TOPICS"
+            PropertyChanges {
+                target: messagePage
+                anchors.leftMargin: mainScreen.width
+            }
+            PropertyChanges {
+                target: topicPage
+                anchors.leftMargin: mainScreen.width < 600 * kgScaling ? 0 : dialogPage.width
+            }
         },
         State {
             name: "CHAT"
             PropertyChanges {
                 target: messagePage
                 anchors.leftMargin: mainScreen.width < 600 * kgScaling ? 0 : dialogPage.width
+            }
+            PropertyChanges {
+                target: topicPage
+                anchors.leftMargin: mainScreen.width
             }
         }
     ]
@@ -48,6 +73,9 @@ Item {
     onStateChanged: {
         topBar.currentState = state;
         messagePage.globalState = "NO_SELECT";
+        inTopics = (state === "TOPICS");
+        if (state === "TOPICS")
+            messagesModel.setForumPeer(dialogsModel.activePeerBytes);
     }
 
     Rectangle {
@@ -146,6 +174,14 @@ Item {
 
     MessagePage {
         id: messagePage
+        anchors.top: topBar.bottom
+        anchors.bottom: parent.bottom
+        anchors.left: parent.left
+        width: parent.width < 600 * kgScaling ? parent.width : parent.width - 300 * kgScaling
+    }
+
+    TopicPage {
+        id: topicPage
         anchors.top: topBar.bottom
         anchors.bottom: parent.bottom
         anchors.left: parent.left

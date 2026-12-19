@@ -16,6 +16,8 @@ Item {
     height: 240
 
     property color globalAccent: platformUtils.isWindows() ? platformUtils.windowsRealColorizationColor() : "#54759E"
+    property real keyboardHeight: platformUtils.keyboardHeight
+    property bool keyboardVisible: platformUtils.keyboardVisible
 
     state: telegramClient.hasSession() ? "MAIN" : "AUTH"
 
@@ -296,6 +298,7 @@ Item {
         anchors.left: parent.left
         anchors.top: parent.top
         anchors.bottom: parent.bottom
+        anchors.bottomMargin: root.keyboardVisible ? root.keyboardHeight : 0
         width: parent.width
     }
 
@@ -304,6 +307,7 @@ Item {
         anchors.left: parent.left
         anchors.top: parent.top
         anchors.bottom: parent.bottom
+        anchors.bottomMargin: root.keyboardVisible ? root.keyboardHeight : 0
         width: parent.width
 
         onProxyLinkRequested: root.openProxyLink(link)
@@ -312,18 +316,21 @@ Item {
     SettingsPage {
         id: settingsPage
         anchors.fill: parent
+        anchors.bottomMargin: root.keyboardVisible ? root.keyboardHeight : 0
         z: 10
     }
 
     ProxyPage {
         id: proxyPage
         anchors.fill: parent
+        anchors.bottomMargin: root.keyboardVisible ? root.keyboardHeight : 0
         z: 20
     }
 
     DataPage {
         id: dataPage
         anchors.fill: parent
+        anchors.bottomMargin: root.keyboardVisible ? root.keyboardHeight : 0
         z: 20
         onClearRequested: root.clearAllCaches()
     }

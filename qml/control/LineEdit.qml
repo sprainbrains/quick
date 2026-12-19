@@ -7,6 +7,7 @@ Item {
 
     property alias text: innerInput.text
     property alias echoMode: innerInput.echoMode
+    signal focusReceived()
 
     state: innerInput.activeFocus ? "FOCUSED" : "NOT_FOCUSED"
 
@@ -36,6 +37,11 @@ Item {
             }
         }
     ]
+
+    onActiveFocusChanged: {
+        if (activeFocus)
+            focusReceived();
+    }
 
     MouseArea {
         anchors.fill: parent

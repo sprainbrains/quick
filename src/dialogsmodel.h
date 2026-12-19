@@ -21,6 +21,7 @@ class DialogsModel : public QAbstractListModel
     Q_PROPERTY(QObject* folders READ folders WRITE setFolders)
     Q_PROPERTY(int count READ count NOTIFY countChanged)
     Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
+    Q_PROPERTY(QByteArray activePeerBytes READ activePeerBytes NOTIFY activePeerChanged)
 
 private:
     enum RequestKind {
@@ -69,7 +70,8 @@ private:
         MessageSenderColorRole,
         UnreadCountRole,
         UnreadMarkRole,
-        PinnedRole
+        PinnedRole,
+        IsForumRole
     };
 
 public:
@@ -94,6 +96,7 @@ public:
     qint32 unreadCount(qint32 row) const;
     qint32 pinnedRank(qint32 row, qint32 folderIndex) const;
     Q_INVOKABLE void setActivePeer(const QVariant &peerBytes);
+    QByteArray activePeerBytes() const;
     Q_INVOKABLE void markPeerReadProgress(qint32 maxId, qint32 newlyRead, bool clearAll);
     Q_INVOKABLE void setPeerUnreadCount(qint32 unreadCount);
     TgObject _activePeer;
@@ -128,6 +131,7 @@ signals:
     void countChanged();
     void loadingChanged();
     void statusChanged();
+    void activePeerChanged();
 
 public slots:
     void authorized(TgLongVariant userId);

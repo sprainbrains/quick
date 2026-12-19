@@ -20,6 +20,8 @@
 class PlatformUtils : public QObject
 {
     Q_OBJECT
+    Q_PROPERTY(int keyboardHeight READ keyboardHeight NOTIFY keyboardHeightChanged)
+    Q_PROPERTY(bool keyboardVisible READ keyboardVisible NOTIFY keyboardVisibleChanged)
 private:
 #ifdef KG_DESKTOP_UI
     QWidget* window;
@@ -31,11 +33,18 @@ private:
     QPiglerAPI pigler;
     qint32 piglerId;
 #endif
+    int _keyboardHeight;
+    bool _keyboardVisible;
+    void updateKeyboardState();
 
 public:
+    int keyboardHeight() const;
+    bool keyboardVisible() const;
     explicit PlatformUtils(QObject *parent = 0);
 
 signals:
+    void keyboardHeightChanged();
+    void keyboardVisibleChanged();
 
 public slots:
     void showAndRaise();

@@ -7,6 +7,9 @@
 #include <QTimer>
 #include "tgclient.h"
 #include "avatardownloader.h"
+#include "messageutil.h"
+
+#define MESSAGES_BATCH_SIZE 40
 
 class MessagesModel : public QAbstractListModel
 {
@@ -14,7 +17,13 @@ class MessagesModel : public QAbstractListModel
     Q_PROPERTY(QObject* client READ client WRITE setClient)
     Q_PROPERTY(QObject* avatarDownloader READ avatarDownloader WRITE setAvatarDownloader)
     Q_PROPERTY(QByteArray peer READ peer WRITE setPeer)
+    Q_PROPERTY(QByteArray forumPeer READ forumPeer WRITE setForumPeer)
     Q_PROPERTY(int unreadCount READ unreadCount NOTIFY unreadCountChanged)
+    Q_PROPERTY(int topicId READ topicId WRITE setTopicId NOTIFY topicChanged)
+    Q_PROPERTY(QString topicTitle READ topicTitle NOTIFY topicChanged)
+    Q_PROPERTY(bool forumMode READ forumMode NOTIFY forumModeChanged)
+    Q_PROPERTY(QVariantList forumTopics READ forumTopics NOTIFY forumTopicsChanged)
+    Q_PROPERTY(int forumUnreadCount READ forumUnreadCount NOTIFY forumUnreadCountChanged)
 
 private:
     QMutex _mutex;
@@ -52,6 +61,18 @@ private:
     bool _forumTopicsReceived;
     qint32 _forumGeneralTopicId;
     TgLongVariant _forumTopicsRequestId;
+    // Forum topic mode: when set, the model loads messages of one topic via
+    // messages.getReplies instead of the forum history. _forumPeer keeps the
+    // full forum channel for reading/queries, _peer may be a topic-scoped
+    // peer (temporary InputPeerChannel for the topic's own id).
+    qint32 _topicId;
+    QString _topicTitle;
+    TgObject _forumPeer;
+    TgObject _forumInputPeer;
+    bool _repliesRequest;
+    qint32 _repliesCount;
+    qint32 _topicReadInboxMax;
+    QVariantList _forumTopics;
     QHash<qint32, qint32> _forumTopicReadMax;
     QHash<qint32, qint32> _forumTopicPendingMax;
     QHash<qint32, qint32> _forumTopicUnread;
@@ -127,6 +148,10 @@ signals:
     void scrollForNew();
     void sentMessageUpdate(TgObject update, TgLongVariant messageId);
     void proxyLinkActivated(QString link);
+    void topicChanged();
+    void forumModeChanged();
+    void forumTopicsChanged();
+    void forumUnreadCountChanged(int unread);
 
 public slots:
     void authorized(TgLongVariant userId);
@@ -156,6 +181,22 @@ public slots:
     Q_INVOKABLE void jumpToUnread();
     Q_INVOKABLE void markAllRead();
     int unreadCount() const;
+
+    QByteArray forumPeer() const;
+    void setForumPeer(QByteArray bytes);
+    qint32 topicId() const;
+    void setTopicId(qint32 topicId);
+    void setTopicTitle(const QString &title);
+    QString topicTitle() const;
+    bool forumMode() const;
+    QVariantList forumTopics() const;
+    int forumUnreadCount() const;
+    int findForumTopic(qint32 topicId) const;
+    void updateTopicEntry(qint32 topicId, qint32 unread, qint32 readMax);
+    void updateTopicFromMessage(const TgObject &messageRow, qint32 topicId, bool countUnread);
+    Q_INVOKABLE void leaveForum();
+    Q_INVOKABLE void markTopicRead();
+    qint32 topicTopMessage(qint32 topicId) const;
 
     bool canFetchMoreDownwards() const;
     void fetchMoreDownwards();

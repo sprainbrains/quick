@@ -2,6 +2,11 @@
 
 #include <QCoreApplication>
 #include "debug.h"
+#if QT_VERSION >= 0x050000
+#include <QGuiApplication>
+#include <QInputMethod>
+#include <QWindow>
+#endif
 
 #if defined(Q_OS_WIN32) && QT_VERSION >= QT_VERSION_CHECK(5, 2, 0)
 #include <QtWinExtras/QtWin>
@@ -34,7 +39,16 @@ PlatformUtils::PlatformUtils(QObject *parent)
     , pigler()
     , piglerId(-1)
 #endif
+    , _keyboardHeight(0)
+    , _keyboardVisible(false)
 {
+#if QT_VERSION >= 0x050000
+    QInputMethod *inputMethod = QGuiApplication::inputMethod();
+    if (inputMethod) {
+        connect(inputMethod, &QInputMethod::keyboardRectangleChanged, this, [this]() { updateKeyboardState(); });
+        connect(inputMethod, &QInputMethod::visibleChanged, this, [this]() { updateKeyboardState(); });
+    }
+#endif
 #ifdef KG_DESKTOP_UI
     if (window) {
         window->setAttribute(Qt::WA_DeleteOnClose, false);
@@ -74,6 +88,63 @@ void PlatformUtils::piglerHandleTap(qint32 notificationId)
     unread.clear();
 }
 #endif
+
+int PlatformUtils::keyboardHeight() const
+{
+    return _keyboardHeight;
+}
+
+bool PlatformUtils::keyboardVisible() const
+{
+    return _keyboardVisible;
+}
+
+void PlatformUtils::updateKeyboardState()
+{
+#if QT_VERSION >= 0x050000
+    QInputMethod *inputMethod = QGuiApplication::inputMethod();
+    if (!inputMethod)
+        return;
+
+    bool visible = inputMethod->isVisible();
+    const QRectF rect = inputMethod->keyboardRectangle();
+    qreal height = rect.height();
+    const QObject *parentObject = parent();
+    QWindow *window = qobject_cast<QWindow*>(const_cast<QObject*>(parentObject));
+    if (!window && QGuiApplication::focusWindow())
+        window = QGuiApplication::focusWindow();
+    const qreal windowWidth = window ? window->width() : 0.0;
+    const qreal windowHeight = window ? window->height() : 0.0;
+    if (height > 0.0 && windowWidth > 0.0 && windowHeight > 0.0) {
+        // Some platforms (e.g. Qt 5 on Wayland/Aurora) report the keyboard
+        // rectangle in device pixels while the QML scene works in logical
+        // pixels. Detect that from the rectangle geometry and convert.
+        const qreal scaleX = rect.width() / windowWidth;
+        const qreal scaleBottom = rect.bottom() / windowHeight;
+        qreal scale = qMax(scaleX, scaleBottom);
+        if (scale > 1.05)
+            height /= scale;
+        if (height > windowHeight)
+            height = windowHeight;
+    }
+    if (!visible || height <= 0.0)
+        height = 0.0;
+    if (height <= 0.0)
+        visible = false;
+    // Some platforms report visible=true with a zero-size rectangle; the
+    // shift relies on an actual height, so keep both in sync.
+    const int newHeight = qRound(height);
+    if (newHeight == _keyboardHeight && visible == _keyboardVisible)
+        return;
+    _keyboardHeight = newHeight;
+    _keyboardVisible = visible;
+    emit keyboardHeightChanged();
+    emit keyboardVisibleChanged();
+#else
+    _keyboardHeight = 0;
+    _keyboardVisible = false;
+#endif
+}
 
 void PlatformUtils::showAndRaise()
 {

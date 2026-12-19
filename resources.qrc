@@ -16,6 +16,8 @@
         <file>qml/dialog/DialogSkeleton.qml</file>
         <file>qml/dialog/DialogPage.qml</file>
         <file>qml/dialog/FolderItem.qml</file>
+        <file>qml/dialog/TopicItem.qml</file>
+        <file>qml/dialog/TopicPage.qml</file>
         <file>qml/message/MessageDocument.qml</file>
         <file>qml/message/MessageEdit.qml</file>
         <file>qml/message/MessageImage.qml</file>

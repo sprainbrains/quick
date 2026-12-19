@@ -127,6 +127,13 @@ Rectangle {
             clip: true
             contentHeight: listColumn.height + 90 * kgScaling
             boundsBehavior: Flickable.StopAtBounds
+            function ensureVisible(item) {
+                var p = item.mapToItem(listFlick, 0, 0);
+                if (p.y + item.height > listFlick.height)
+                    contentY = Math.min(contentHeight - listFlick.height, contentY + p.y + item.height - listFlick.height);
+                else if (p.y < 0)
+                    contentY = Math.max(0, contentY + p.y);
+            }
 
             Column {
                 id: listColumn
@@ -317,6 +324,7 @@ Rectangle {
                             anchors.left: parent.left
                             anchors.right: parent.right
                             text: String(proxyManager.autoSwitchInterval)
+                            onFocusReceived: listFlick.ensureVisible(autoIntervalEdit)
                         }
 
                         Button {
@@ -345,6 +353,13 @@ Rectangle {
             clip: true
             contentHeight: editColumn.height + 24 * kgScaling
             boundsBehavior: Flickable.StopAtBounds
+            function ensureVisible(item) {
+                var p = item.mapToItem(editFlick, 0, 0);
+                if (p.y + item.height > editFlick.height)
+                    contentY = Math.min(contentHeight - editFlick.height, contentY + p.y + item.height - editFlick.height);
+                else if (p.y < 0)
+                    contentY = Math.max(0, contentY + p.y);
+            }
 
             Column {
                 id: editColumn
@@ -400,6 +415,8 @@ Rectangle {
                     anchors.left: parent.left
                     anchors.right: parent.right
                     onTextChanged: proxyManager.resetEditPing()
+                
+                    onFocusReceived: editFlick.ensureVisible(serverEdit)
                 }
 
                 Text {
@@ -413,6 +430,8 @@ Rectangle {
                     anchors.left: parent.left
                     anchors.right: parent.right
                     onTextChanged: proxyManager.resetEditPing()
+                
+                    onFocusReceived: editFlick.ensureVisible(portEdit)
                 }
 
                 Text {
@@ -428,6 +447,8 @@ Rectangle {
                     anchors.left: parent.left
                     anchors.right: parent.right
                     onTextChanged: proxyManager.resetEditPing()
+                
+                    onFocusReceived: editFlick.ensureVisible(secretEdit)
                 }
 
                 Text {
@@ -443,6 +464,8 @@ Rectangle {
                     anchors.left: parent.left
                     anchors.right: parent.right
                     onTextChanged: proxyManager.resetEditPing()
+                
+                    onFocusReceived: editFlick.ensureVisible(userEdit)
                 }
 
                 Text {
@@ -459,6 +482,8 @@ Rectangle {
                     anchors.right: parent.right
                     echoMode: TextInput.Password
                     onTextChanged: proxyManager.resetEditPing()
+                
+                    onFocusReceived: editFlick.ensureVisible(passEdit)
                 }
 
                 Row {

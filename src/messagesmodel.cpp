@@ -53,6 +53,13 @@ MessagesModel::MessagesModel(QObject *parent)
     , _historyFallbackTried(false)
     , _isChannelPeer(false)
     , _isForumPeer(false)
+    , _topicId(0)
+    , _topicTitle()
+    , _forumPeer()
+    , _forumInputPeer()
+    , _repliesRequest(false)
+    , _repliesCount(0)
+    , _topicReadInboxMax(0)
     , _inputChannel()
     , _readTimer()
     , _avatarDownloader(0)
@@ -139,6 +146,14 @@ void MessagesModel::resetState()
     _forumTopicPendingMax.clear();
     _forumTopicUnread.clear();
     _forumTopicTopMessage.clear();
+    _forumTopics.clear();
+    _topicId = 0;
+    _topicTitle.clear();
+    _forumPeer = TgObject();
+    _forumInputPeer = TgObject();
+    _repliesRequest = false;
+    _repliesCount = 0;
+    _topicReadInboxMax = 0;
     _inputChannel = TgObject();
     _readTimer.stop();
 }
@@ -219,6 +234,13 @@ void MessagesModel::setPeer(QByteArray bytes)
         _inputChannel["channel_id"] = TgClient::getPeerId(_peer);
         _inputChannel["access_hash"] = _peer["access_hash"];
     }
+    if (_isForumPeer) {
+        // Keep the full forum peer. The list of forum topics is requested
+        // once; only when a concrete topic is selected does the model load
+        // its history (messages.getReplies).
+        _forumPeer = _peer;
+        _forumInputPeer = _inputPeer;
+    }
     cancelUpload();
 
     _readInboxMaxId = _peer["read_inbox_max_id"].toInt();
@@ -231,9 +253,8 @@ void MessagesModel::setPeer(QByteArray bytes)
     if (!_client)
         return;
     if (_isForumPeer) {
-        // A forum has per-topic read boundaries. Wait for the topic list and
-        // load the window around the oldest unread topic instead of using the
-        // all-chat counter.
+        // A forum has per-topic read boundaries and shows the topic list, not
+        // the main history. Request topics and wait for the user to open one.
         requestForumTopics();
     } else if (_unreadAtOpen > 0 && _topMessageId > _readInboxMaxId) {
         // With unread messages load a window around the read boundary. The
@@ -245,7 +266,361 @@ void MessagesModel::setPeer(QByteArray bytes)
         _downRequestId = _client->messagesGetHistory(_inputPeer, 0, 0, 0, BATCH_SIZE);
     }
     emit peerReset();
+    emit forumModeChanged();
     emit unreadCountChanged();
+}
+
+QByteArray MessagesModel::forumPeer() const
+{
+    return qSerialize(_forumPeer.isEmpty() ? _peer : _forumPeer);
+}
+
+void MessagesModel::setForumPeer(QByteArray bytes)
+{
+    QMutexLocker lock(&_mutex);
+    const QByteArray current = qSerialize(_forumPeer.isEmpty() ? _peer : _forumPeer);
+    if (bytes == current && !_forumPeer.isEmpty())
+        return;
+    const TgObject peer = qDeserialize(bytes).toMap();
+    if (ID(peer) == 0)
+        return;
+    _forumPeer = peer;
+    _forumInputPeer = TgClient::toInputPeer(peer);
+    const bool channel = _forumInputPeer["_"].toInt() == TLType::InputPeerChannel;
+    if (!_isForumPeer) {
+        _isForumPeer = channel && peer["forum"].toBool();
+        _isChannelPeer = channel;
+        if (_isForumPeer) {
+            _peer = peer;
+            _inputPeer = _forumInputPeer;
+            ID_PROPERTY(_inputChannel) = TLType::InputChannel;
+            _inputChannel["channel_id"] = TgClient::getPeerId(peer);
+            _inputChannel["access_hash"] = peer["access_hash"];
+            emit forumModeChanged();
+        }
+    }
+}
+
+qint32 MessagesModel::topicId() const
+{
+    return _topicId;
+}
+
+QString MessagesModel::topicTitle() const
+{
+    return _topicTitle;
+}
+
+bool MessagesModel::forumMode() const
+{
+    return _isForumPeer;
+}
+
+int MessagesModel::forumUnreadCount() const
+{
+    if (!_isForumPeer)
+        return _unreadCountNow;
+    int total = 0;
+    for (QHash<qint32, qint32>::const_iterator it = _forumTopicUnread.constBegin();
+         it != _forumTopicUnread.constEnd(); ++it)
+        total += qMax(0, it.value());
+    return total;
+}
+
+QVariantList MessagesModel::forumTopics() const
+{
+    return _forumTopics;
+}
+
+void MessagesModel::setTopicTitle(const QString &title)
+{
+    QMutexLocker lock(&_mutex);
+    if (_topicTitle == title)
+        return;
+    _topicTitle = title;
+    emit topicChanged();
+}
+
+void MessagesModel::leaveForum()
+{
+    QMutexLocker lock(&_mutex);
+    if (_pendingReadMaxId > 0 || !_forumTopicPendingMax.isEmpty())
+        flushReadHistory();
+    if (!_history.isEmpty()) {
+        beginResetModel();
+        _history.clear();
+        endResetModel();
+    }
+    _topicId = 0;
+    _topicTitle.clear();
+    _repliesRequest = false;
+    _repliesCount = 0;
+    _upRequestId = 0;
+    _downRequestId = 0;
+    _upOffset = -1;
+    _downOffset = -1;
+    _initialPositioned = false;
+    _historyFallbackTried = false;
+    _unreadAtOpen = 0;
+    _unreadCountNow = 0;
+    _firstUnreadIndex = -1;
+    emit topicChanged();
+    emit unreadCountChanged();
+    emit forumTopicsChanged();
+}
+
+void MessagesModel::setTopicId(qint32 topicId)
+{
+    QMutexLocker lock(&_mutex);
+    if (!_isForumPeer || !_client || !_client->isAuthorized())
+        return;
+    if (topicId == _topicId)
+        return;
+    if (_pendingReadMaxId > 0 || !_forumTopicPendingMax.isEmpty())
+        flushReadHistory();
+    if (!_history.isEmpty()) {
+        beginResetModel();
+        _history.clear();
+        endResetModel();
+    }
+    _topicId = topicId;
+    _repliesRequest = false;
+    _repliesCount = 0;
+    _upRequestId = 0;
+    _downRequestId = 0;
+    _upOffset = -1;
+    _downOffset = -1;
+    _initialPositioned = false;
+    _historyFallbackTried = false;
+    _firstUnreadIndex = -1;
+    _lastUnreadIndex = -1;
+    _maxUnreadId = 0;
+    _pendingReadMaxId = 0;
+    _pendingReadNewCount = 0;
+    _pendingReadClearsAll = false;
+    _sessionReadCount = 0;
+    _peer = _forumPeer;
+    _inputPeer = _forumInputPeer;
+    _isChannelPeer = _inputPeer["_"].toInt() == TLType::InputPeerChannel;
+    _readInboxMaxId = _peer["read_inbox_max_id"].toInt();
+    _readReportedMaxId = _readInboxMaxId;
+    if (topicId > 0) {
+        _repliesRequest = true;
+        const qint32 readIn = _forumTopicReadMax.value(topicId, 0);
+        const qint32 top = _forumTopicTopMessage.value(topicId, 0);
+        const qint32 unread = _forumTopicUnread.value(topicId, 0);
+        _topicReadInboxMax = readIn;
+        _readInboxMaxId = readIn;
+        _readReportedMaxId = readIn;
+        _unreadAtOpen = unread;
+        _unreadCountNow = unread;
+        _topMessageId = top;
+        // If the topic has unread messages, load the window starting at the
+        // first unread message so reading them updates the topic counter via
+        // messages.readDiscussion. Otherwise open the latest messages.
+        if (unread > 0 && readIn > 0)
+            _downRequestId = _client->messagesGetReplies(_inputPeer, topicId, readIn + 1, 0, -20, MESSAGES_BATCH_SIZE);
+        else
+            _downRequestId = _client->messagesGetReplies(_inputPeer, topicId, 0, 0, 0, MESSAGES_BATCH_SIZE);
+    } else {
+        _unreadAtOpen = 0;
+        _unreadCountNow = _forumTopicUnread.isEmpty() ? 0 : forumUnreadCount();
+        _topMessageId = _peer["top_message"].toInt();
+    }
+    emit topicChanged();
+    emit unreadCountChanged();
+}
+
+qint32 MessagesModel::topicTopMessage(qint32 topicId) const
+{
+    return _forumTopicTopMessage.value(topicId, 0);
+}
+
+void MessagesModel::markTopicRead()
+{
+    QMutexLocker lock(&_mutex);
+    if (!_isForumPeer || _topicId <= 0)
+        return;
+    const qint32 top = _forumTopicTopMessage.value(_topicId, 0);
+    if (top <= 0)
+        return;
+    _forumTopicReadMax.insert(_topicId, qMax(_forumTopicReadMax.value(_topicId, 0), top));
+    _forumTopicUnread.insert(_topicId, 0);
+    if (_topicId == _forumGeneralTopicId) {
+        _pendingReadMaxId = qMax(_pendingReadMaxId, top);
+    } else {
+        _forumTopicPendingMax.insert(_topicId, qMax(_forumTopicPendingMax.value(_topicId, 0), top));
+    }
+    _unreadCountNow = 0;
+    _pendingReadNewCount += 1;
+    _pendingReadClearsAll = (forumUnreadCount() == 0);
+    if (!_readTimer.isActive())
+        _readTimer.start(250);
+    updateUnreadAnchor();
+    updateTopicEntry(_topicId, 0, top);
+    emit unreadCountChanged();
+}
+
+void MessagesModel::requestForumTopics()
+{
+    if (!_client || !_client->isAuthorized() || !_isForumPeer || _forumTopicsRequestId.toLongLong())
+        return;
+    _forumTopicsLoading = true;
+    _forumTopicsRequestId = _client->messagesGetForumTopics(_inputPeer, 0, 0, 0, 100);
+}
+
+int MessagesModel::findForumTopic(qint32 topicId) const
+{
+    for (int i = 0; i < _forumTopics.size(); ++i) {
+        const QVariantMap topic = _forumTopics.at(i).toMap();
+        if (topic["id"].toInt() == topicId)
+            return i;
+    }
+    return -1;
+}
+
+void MessagesModel::updateTopicEntry(qint32 topicId, qint32 unread, qint32 readMax)
+{
+    const int index = findForumTopic(topicId);
+    if (index < 0)
+        return;
+    QVariantMap topic = _forumTopics.at(index).toMap();
+    topic["unreadCount"] = unread;
+    if (readMax > 0)
+        topic["readMax"] = readMax;
+    _forumTopics[index] = topic;
+    emit forumTopicsChanged();
+}
+
+void MessagesModel::updateTopicFromMessage(const TgObject &messageRow, qint32 topicId, bool countUnread)
+{
+    const int index = findForumTopic(topicId);
+    if (index < 0)
+        return;
+    QVariantMap topic = _forumTopics.at(index).toMap();
+    topic["topMessage"] = messageRow["messageId"].toInt();
+    if (countUnread)
+        topic["unreadCount"] = topic["unreadCount"].toInt() + 1;
+    topic["messageTime"] = messageRow["messageTime"].toString();
+    topic["messageDate"] = messageRow["date"].toInt();
+    topic["messageText"] = messageRow["messageText"].toString();
+    topic["messageSenderName"] = messageRow["messageSenderName"].toString();
+    topic["messageSenderColor"] = messageRow["messageSenderColor"];
+    _forumTopics[index] = topic;
+    if (_forumTopicTopMessage.value(topicId, 0) > 0)
+        _forumTopicTopMessage.insert(topicId, qMax(_forumTopicTopMessage.value(topicId, 0), messageRow["messageId"].toInt()));
+}
+
+void MessagesModel::messagesGetForumTopicsResponse(TgObject data, TgLongVariant messageId)
+{
+    QMutexLocker lock(&_mutex);
+    if (messageId != _forumTopicsRequestId)
+        return;
+    _forumTopicsRequestId = 0;
+    _forumTopicsLoading = false;
+    if (!_isForumPeer)
+        return;
+
+    TgList topics = data["topics"].toList();
+    TgList messages = data["messages"].toList();
+    TgList chats = data["chats"].toList();
+    TgList users = data["users"].toList();
+    globalUsers().append(users);
+    globalChats().append(chats);
+
+    _forumTopicsReceived = true;
+    _forumGeneralTopicId = 0;
+    qint32 unreadTopics = 0;
+    qint32 sumUnread = 0;
+    QVariantList topicRows;
+    for (qint32 i = 0; i < topics.size(); ++i) {
+        TgObject topic = topics[i].toMap();
+        const qint32 id = topic["id"].toInt();
+        if (id <= 0 || GETID(topic) == TLType::ForumTopicDeleted)
+            continue;
+        const qint32 readIn = topic["read_inbox_max_id"].toInt();
+        const qint32 top = topic["top_message"].toInt();
+        const qint32 unread = topic["unread_count"].toInt();
+        _forumTopicReadMax.insert(id, qMax(_forumTopicReadMax.value(id, readIn), readIn));
+        if (top > 0)
+            _forumTopicTopMessage.insert(id, qMax(_forumTopicTopMessage.value(id, 0), top));
+        _forumTopicUnread.insert(id, unread);
+        sumUnread += unread;
+        if (unread > 0)
+            ++unreadTopics;
+        if (id == 1)
+            _forumGeneralTopicId = id;
+
+        QVariantMap row;
+        row["id"] = id;
+        row["title"] = topic["title"].toString();
+        row["unreadCount"] = unread;
+        row["unreadMentionsCount"] = topic["unread_mentions_count"].toInt();
+        row["readMax"] = readIn;
+        row["topMessage"] = top;
+        row["date"] = topic["date"].toInt();
+        row["messageTime"] = formatMessageTime(topic["date"].toInt());
+        row["closed"] = topic["closed"].toBool();
+        row["pinned"] = topic["pinned"].toBool();
+        int colorValue = topic["icon_color"].toInt();
+        QColor color = colorValue != 0 ? QColor::fromRgb(colorValue) : AvatarDownloader::userColor(id);
+        row["color"] = color;
+        row["avatarText"] = AvatarDownloader::getAvatarText(topic["title"].toString());
+        row["messageSenderName"] = QString();
+        row["messageSenderColor"] = color;
+        row["messageText"] = QString();
+
+        TgObject topMessage;
+        for (qint32 j = 0; j < messages.size(); ++j) {
+            TgObject m = messages[j].toMap();
+            if (m["id"].toInt() == top) {
+                topMessage = m;
+                break;
+            }
+        }
+        if (!topMessage.isEmpty()) {
+            TgObject fromId = topMessage["from_id"].toMap();
+            TgObject sender;
+            if (TgClient::isUser(fromId)) for (qint32 j = 0; j < users.size(); ++j) {
+                if (TgClient::peersEqual(users[j].toMap(), fromId)) { sender = users[j].toMap(); break; }
+            }
+            if (TgClient::isChat(fromId)) for (qint32 j = 0; j < chats.size(); ++j) {
+                if (TgClient::peersEqual(chats[j].toMap(), fromId)) { sender = chats[j].toMap(); break; }
+            }
+            row["date"] = qMax(topMessage["date"].toInt(), topMessage["edit_date"].toInt());
+            row["messageTime"] = formatMessageTime(row["date"].toInt());
+            QString senderName;
+            if (topMessage["out"].toBool())
+                senderName = tr("You");
+            else if (TgClient::isUser(sender))
+                senderName = QString(sender["first_name"].toString() + " " + sender["last_name"].toString());
+            else if (TgClient::isChat(sender))
+                senderName = sender["title"].toString();
+            row["messageSenderName"] = senderName;
+            row["messageSenderColor"] = AvatarDownloader::userColor(TgClient::getPeerId(sender).toLongLong());
+            QString preview = prepareDialogItemMessage(topMessage["message"].toString(), topMessage["entities"].toList());
+            if (GETID(topMessage["media"].toMap()) != 0) {
+                if (!preview.isEmpty())
+                    preview += QStringLiteral(", ");
+                preview += tr("Attachment");
+            }
+            if (preview.size() > 256)
+                preview = preview.left(256);
+            row["messageText"] = preview;
+        }
+        topicRows.append(row);
+    }
+    if (_forumGeneralTopicId <= 0)
+        _forumGeneralTopicId = 1;
+    Q_UNUSED(unreadTopics);
+    _forumTopics = topicRows;
+    _unreadAtOpen = sumUnread;
+    _unreadCountNow = sumUnread;
+    emit forumTopicsChanged();
+    emit unreadCountChanged();
+    emit forumUnreadCountChanged(sumUnread);
+    updateUnreadAnchor();
+    maybeEmitInitialPosition();
 }
 
 QByteArray MessagesModel::peer() const
@@ -264,6 +639,8 @@ QVariant MessagesModel::data(const QModelIndex &index, int role) const
         return QVariant();
 
     if (role == IsChannelRole) {
+        if (_isForumPeer && _repliesRequest)
+            return false;
         return TgClient::isChannel(_peer);
     }
 
@@ -309,7 +686,10 @@ void MessagesModel::fetchMoreDownwards()
     // _downOffset is the newest loaded message id + 1. A negative add_offset
     // shifts the window towards newer messages by half a batch so the next
     // page overlaps by half and forms a contiguous forward scroll.
-    _downRequestId = _client->messagesGetHistory(_inputPeer, _downOffset, 0, -BATCH_SIZE / 2, BATCH_SIZE);
+    if (_repliesRequest && _topicId > 0)
+        _downRequestId = _client->messagesGetReplies(_inputPeer, _topicId, _downOffset, 0, -BATCH_SIZE / 2, BATCH_SIZE);
+    else
+        _downRequestId = _client->messagesGetHistory(_inputPeer, _downOffset, 0, -BATCH_SIZE / 2, BATCH_SIZE);
 }
 
 bool MessagesModel::canFetchMoreUpwards() const
@@ -321,7 +701,10 @@ void MessagesModel::fetchMoreUpwards()
 {
     QMutexLocker lock(&_mutex);
 
-    _upRequestId = _client->messagesGetHistory(_inputPeer, _upOffset, 0, 0, BATCH_SIZE);
+    if (_repliesRequest && _topicId > 0)
+        _upRequestId = _client->messagesGetReplies(_inputPeer, _topicId, _upOffset, 0, 0, BATCH_SIZE);
+    else
+        _upRequestId = _client->messagesGetHistory(_inputPeer, _upOffset, 0, 0, BATCH_SIZE);
 }
 
 void MessagesModel::authorized(TgLongVariant userId)
@@ -371,7 +754,10 @@ void MessagesModel::handleHistoryResponse(TgObject data, TgLongVariant messageId
             _historyFallbackTried = true;
             // The window around the read boundary was empty (e.g. deleted
             // messages or a topic without messages): fall back to the latest.
-            _downRequestId = _client->messagesGetHistory(_inputPeer, 0, 0, 0, BATCH_SIZE);
+            if (_repliesRequest && _topicId > 0)
+                _downRequestId = _client->messagesGetReplies(_inputPeer, _topicId, 0, 0, 0, BATCH_SIZE);
+            else
+                _downRequestId = _client->messagesGetHistory(_inputPeer, 0, 0, 0, BATCH_SIZE);
         }
         return;
     }
@@ -561,8 +947,10 @@ TgObject MessagesModel::createRow(TgObject message, TgObject sender, TgList user
     qint32 topicId = replyTo["reply_to_top_id"].toInt();
     if (topicId <= 0 && replyTo["forum_topic"].toBool())
         topicId = replyTo["reply_to_msg_id"].toInt();
+    if (topicId <= 0 && _repliesRequest && _topicId > 0)
+        topicId = _topicId;
     row["topicId"] = topicId;
-    row["forumTopic"] = replyTo["forum_topic"].toBool();
+    row["forumTopic"] = replyTo["forum_topic"].toBool() || (_repliesRequest && _topicId > 0);
 
     if (TgClient::isUser(sender)) {
         row["senderName"] = QString(sender["first_name"].toString() + " " + sender["last_name"].toString());
@@ -766,10 +1154,6 @@ void MessagesModel::handleRpcError(qint32 errorCode, QString errorMessage, TgLon
     if (messageId == _forumTopicsRequestId) {
         _forumTopicsRequestId = 0;
         _forumTopicsLoading = false;
-        if (_isForumPeer && !_downRequestId.toLongLong() && _history.isEmpty()) {
-            _downRequestId = _client && _client->isAuthorized()
-                    ? _client->messagesGetHistory(_inputPeer, 0, 0, 0, BATCH_SIZE) : 0;
-        }
     }
     maybeEmitInitialPosition();
 }
@@ -837,80 +1221,8 @@ void MessagesModel::updateUnreadAnchor()
     _lastUnreadIndex = lastUnread;
     _maxUnreadId = maxUnreadId;
     emit unreadCountChanged();
-}
-
-void MessagesModel::requestForumTopics()
-{
-    if (!_client || !_client->isAuthorized() || !_isForumPeer || _forumTopicsRequestId.toLongLong())
-        return;
-    _forumTopicsLoading = true;
-    _forumTopicsRequestId = _client->messagesGetForumTopics(_inputPeer, 0, 0, 0, 100);
-}
-
-void MessagesModel::messagesGetForumTopicsResponse(TgObject data, TgLongVariant messageId)
-{
-    QMutexLocker lock(&_mutex);
-    if (messageId != _forumTopicsRequestId)
-        return;
-    _forumTopicsRequestId = 0;
-    _forumTopicsLoading = false;
-    if (!_isForumPeer)
-        return;
-
-    TgList topics = data["topics"].toList();
-    const bool firstTopicsResponse = !_forumTopicsReceived;
-    _forumTopicsReceived = true;
-    _forumGeneralTopicId = 0;
-    qint32 unreadTopics = 0;
-    qint32 sumUnread = 0;
-    for (qint32 i = 0; i < topics.size(); ++i) {
-        TgObject topic = topics[i].toMap();
-        const qint32 id = topic["id"].toInt();
-        if (id <= 0)
-            continue;
-        const qint32 readIn = topic["read_inbox_max_id"].toInt();
-        const qint32 top = topic["top_message"].toInt();
-        const qint32 unread = topic["unread_count"].toInt();
-        _forumTopicReadMax.insert(id, qMax(_forumTopicReadMax.value(id, readIn), readIn));
-        if (top > 0)
-            _forumTopicTopMessage.insert(id, qMax(_forumTopicTopMessage.value(id, 0), top));
-        _forumTopicUnread.insert(id, unread);
-        sumUnread += unread;
-        if (unread > 0)
-            ++unreadTopics;
-        if (id == 1)
-            _forumGeneralTopicId = id;
-    }
-    if (_forumGeneralTopicId <= 0) {
-        // The general topic is the one with the non-zero read_outbox boundary
-        // or simply topic id 1 if present; fallback 1.
-        _forumGeneralTopicId = 1;
-    }
-    Q_UNUSED(unreadTopics);
-    if (firstTopicsResponse) {
-        _unreadAtOpen = sumUnread;
-        _unreadCountNow = sumUnread;
-    }
-    // Load the window around the oldest unread topic boundary so the first
-    // unread message of that topic is in view. If there are no unread topics
-    // the general topic is loaded from its boundary, or simply the latest.
-    qint32 targetBoundary = 0;
-    for (QHash<qint32, qint32>::const_iterator it = _forumTopicUnread.constBegin();
-         it != _forumTopicUnread.constEnd(); ++it) {
-        if (it.value() <= 0)
-            continue;
-        const qint32 readMax = _forumTopicReadMax.value(it.key(), 0);
-        if (readMax > 0 && (targetBoundary == 0 || readMax < targetBoundary))
-            targetBoundary = readMax;
-    }
-    if (!_downRequestId.toLongLong() && !_upRequestId.toLongLong() && _history.isEmpty()) {
-        if (targetBoundary > 0)
-            _downRequestId = _client->messagesGetHistory(_inputPeer, targetBoundary + 1, 0, -20, BATCH_SIZE);
-        else
-            _downRequestId = _client->messagesGetHistory(_inputPeer, 0, 0, 0, BATCH_SIZE);
-    }
-    updateUnreadAnchor();
-    maybeEmitInitialPosition();
+    if (_isForumPeer)
+        emit forumUnreadCountChanged(forumUnreadCount());
 }
 
 void MessagesModel::maybeEmitInitialPosition()
@@ -943,42 +1255,44 @@ void MessagesModel::jumpToUnread()
         emit scrollToUnread(_firstUnreadIndex);
         return;
     }
-    if (_isForumPeer) {
-        // The loaded window may not contain the oldest unread topic. Load it
-        // around that topic's read boundary and jump when the response comes.
-        qint32 bestTopic = 0;
-        qint32 bestRead = 0;
-        for (QHash<qint32, qint32>::const_iterator it = _forumTopicUnread.constBegin();
-             it != _forumTopicUnread.constEnd(); ++it) {
-            if (it.value() <= 0)
-                continue;
-            const qint32 readMax = _forumTopicReadMax.value(it.key(), 0);
-            if (readMax > 0 && (bestRead == 0 || readMax < bestRead)) {
-                bestTopic = it.key();
-                bestRead = readMax;
-            }
-        }
-        if (bestTopic > 0 && bestRead > 0 && _client && _client->isAuthorized()) {
-            beginResetModel();
-            _history.clear();
-            endResetModel();
-            _initialPositioned = false;
-            _downRequestId = _client->messagesGetHistory(_inputPeer, bestRead + 1, 0, -20, BATCH_SIZE);
-            return;
-        }
-    }
     emit scrollTo(_history.size() - 1);
 }
 
 void MessagesModel::markAllRead()
 {
     QMutexLocker lock(&_mutex);
-    if (!_client || !_client->isAuthorized() || _history.isEmpty())
+    if (!_client || !_client->isAuthorized())
         return;
+    if (!_isForumPeer && _history.isEmpty())
+        return;
+    if (_isForumPeer) {
+        if (!_repliesRequest || _topicId <= 0)
+            return;
+        const qint32 top = _forumTopicTopMessage.value(_topicId, 0);
+        if (top <= 0)
+            return;
+        const qint32 newlyRead = qMax(0, _forumTopicUnread.value(_topicId, 0));
+        _forumTopicReadMax.insert(_topicId, qMax(_forumTopicReadMax.value(_topicId, 0), top));
+        _forumTopicUnread.insert(_topicId, 0);
+        updateTopicEntry(_topicId, 0, top);
+        if (_topicId == _forumGeneralTopicId) {
+            _pendingReadMaxId = qMax(_pendingReadMaxId, top);
+        } else {
+            _forumTopicPendingMax.insert(_topicId, qMax(_forumTopicPendingMax.value(_topicId, 0), top));
+        }
+        _unreadCountNow = 0;
+        _pendingReadNewCount += qMax(1, newlyRead);
+        _sessionReadCount += newlyRead;
+        _pendingReadClearsAll = (forumUnreadCount() == 0);
+        if (!_readTimer.isActive())
+            _readTimer.start(250);
+        updateUnreadAnchor();
+        emit unreadCountChanged();
+        return;
+    }
+
     qint32 maxGlobalIncoming = 0;
     qint32 newlyRead = 0;
-    QHash<qint32, qint32> topicMax;
-    QHash<qint32, qint32> topicNew;
     for (qint32 i = 0; i < _history.size(); ++i) {
         const TgObject &row = _history.at(i);
         if (row["out"].toBool())
@@ -987,55 +1301,10 @@ void MessagesModel::markAllRead()
             continue;
         const qint32 id = row["messageId"].toInt();
         ++newlyRead;
-        qint32 topicId = 0;
-        const qint32 boundary = rowReadBoundary(row, topicId);
-        Q_UNUSED(boundary);
-        if (_isForumPeer) {
-            const qint32 effectiveTopic = topicId > 0 ? topicId
-                    : (_forumGeneralTopicId > 0 ? _forumGeneralTopicId : 1);
-            topicMax[effectiveTopic] = qMax(topicMax.value(effectiveTopic), id);
-            topicNew[effectiveTopic] = topicNew.value(effectiveTopic) + 1;
-        } else if (id > maxGlobalIncoming) {
+        if (id > maxGlobalIncoming)
             maxGlobalIncoming = id;
-        }
     }
-    if (_isForumPeer) {
-        for (QHash<qint32, qint32>::const_iterator it = topicMax.constBegin();
-             it != topicMax.constEnd(); ++it) {
-            const qint32 topicId = it.key();
-            const qint32 readTo = it.value();
-            _forumTopicReadMax.insert(topicId, qMax(_forumTopicReadMax.value(topicId, 0), readTo));
-            if (topicId == _forumGeneralTopicId) {
-                if (readTo > maxGlobalIncoming)
-                    maxGlobalIncoming = readTo;
-            } else {
-                _forumTopicPendingMax.insert(topicId, qMax(_forumTopicPendingMax.value(topicId, 0), readTo));
-            }
-            _forumTopicUnread.insert(topicId, 0);
-        }
-        // Mark every unread topic read up to its latest known message. The
-        // general topic is handled by the all-chat read marker via
-        // channels.readHistory; per-topic readDiscussion is used for others.
-        for (QHash<qint32, qint32>::const_iterator it = _forumTopicUnread.constBegin();
-             it != _forumTopicUnread.constEnd(); ++it) {
-            const qint32 topicId = it.key();
-            if (it.value() <= 0)
-                continue;
-            const qint32 top = _forumTopicTopMessage.value(topicId, 0);
-            if (top <= 0)
-                continue;
-            _forumTopicReadMax.insert(topicId, qMax(_forumTopicReadMax.value(topicId, 0), top));
-            if (topicId != _forumGeneralTopicId)
-                _forumTopicPendingMax.insert(topicId, qMax(_forumTopicPendingMax.value(topicId, 0), top));
-            else if (top > maxGlobalIncoming)
-                maxGlobalIncoming = top;
-        }
-        for (QHash<qint32, qint32>::iterator it = _forumTopicUnread.begin();
-             it != _forumTopicUnread.end(); ++it)
-            it.value() = 0;
-        if (maxGlobalIncoming > 0 || _topMessageId > _readInboxMaxId)
-            _pendingReadMaxId = qMax(_pendingReadMaxId, qMax(maxGlobalIncoming, _topMessageId));
-    } else if (maxGlobalIncoming > 0) {
+    if (maxGlobalIncoming > 0) {
         _pendingReadMaxId = qMax(_pendingReadMaxId, maxGlobalIncoming);
     } else if (_topMessageId > _readInboxMaxId) {
         // No loaded incoming messages to bound the read marker; mark up to
@@ -1108,6 +1377,7 @@ void MessagesModel::markVisibleRead(qint32 firstIndex, qint32 lastIndex)
             } else {
                 _forumTopicPendingMax.insert(topicId, qMax(_forumTopicPendingMax.value(topicId, 0), readTo));
             }
+            updateTopicEntry(topicId, remaining, readTo);
         }
         if (maxGlobalIncoming > 0)
             _pendingReadMaxId = qMax(_pendingReadMaxId, maxGlobalIncoming);
@@ -1128,19 +1398,16 @@ void MessagesModel::markVisibleRead(qint32 firstIndex, qint32 lastIndex)
             _unreadCountNow = 0;
         }
     } else {
-        bool anyUnread = (_firstUnreadIndex >= 0);
-        if (!anyUnread) {
-            for (QHash<qint32, qint32>::const_iterator it = _forumTopicUnread.constBegin();
-                 it != _forumTopicUnread.constEnd(); ++it) {
-                if (it.value() > 0) {
-                    anyUnread = true;
-                    break;
-                }
-            }
-        }
-        if (!anyUnread) {
-            _pendingReadClearsAll = true;
-            _unreadCountNow = 0;
+        // In a forum, the chat counter is the counter of the opened topic
+        // (or the sum over all topics in forum root mode).
+        if (_repliesRequest && _topicId > 0) {
+            _unreadCountNow = qMax(0, _forumTopicUnread.value(_topicId, 0));
+            if (_unreadCountNow == 0)
+                _pendingReadClearsAll = (forumUnreadCount() == 0);
+        } else {
+            _unreadCountNow = qMax(0, forumUnreadCount());
+            if (_unreadCountNow == 0)
+                _pendingReadClearsAll = true;
         }
     }
 
@@ -1163,16 +1430,17 @@ void MessagesModel::flushReadHistory()
     _pendingReadNewCount = 0;
     _pendingReadClearsAll = false;
     bool reported = false;
-    if (clearAll && _isForumPeer) {
+    if (clearAll && _isForumPeer && !_repliesRequest) {
         for (QHash<qint32, qint32>::iterator it = _forumTopicUnread.begin();
              it != _forumTopicUnread.end(); ++it)
             it.value() = 0;
     }
     const QHash<qint32, qint32> topicReads = _forumTopicPendingMax;
     _forumTopicPendingMax.clear();
+    const TgObject discussionPeer = _forumInputPeer.isEmpty() ? _inputPeer : _forumInputPeer;
     for (QHash<qint32, qint32>::const_iterator it = topicReads.constBegin();
          it != topicReads.constEnd(); ++it)
-        _client->messagesReadDiscussion(_inputPeer, it.key(), it.value());
+        _client->messagesReadDiscussion(discussionPeer, it.key(), it.value());
     if (maxId > _readReportedMaxId && maxId > 0) {
         _readReportedMaxId = qMax(_readReportedMaxId, maxId);
         if (_isChannelPeer)
@@ -1554,10 +1822,42 @@ void MessagesModel::gotUpdate(TgObject update, TgLongVariant messageId, TgList u
 
         message["out"] = TgClient::getPeerId(sender) == _client->getUserId();
 
+        TgObject messageRow = createRow(message, sender, users, chats);
+        if (_avatarDownloader) {
+            _avatarDownloader->downloadAvatar(sender);
+            _avatarDownloader->downloadPhoto(messageRow["_photoToDownload"].toMap());
+        }
+
+        if (_isForumPeer) {
+            const qint32 rowTid = messageRow["topicId"].toInt();
+            const qint32 effectiveTopic = rowTid > 0 ? rowTid
+                    : (_forumGeneralTopicId > 0 ? _forumGeneralTopicId : 1);
+            if (!messageRow["out"].toBool()) {
+                _forumTopicUnread.insert(effectiveTopic, _forumTopicUnread.value(effectiveTopic, 0) + 1);
+                _forumTopicTopMessage.insert(effectiveTopic, qMax(_forumTopicTopMessage.value(effectiveTopic, 0), messageRow["messageId"].toInt()));
+                if (findForumTopic(effectiveTopic) < 0)
+                    requestForumTopics();
+                else
+                    updateTopicFromMessage(messageRow, effectiveTopic, true);
+                if (_repliesRequest && effectiveTopic == _topicId)
+                    ++_unreadCountNow;
+                else if (!_repliesRequest)
+                    _unreadCountNow = forumUnreadCount();
+            } else {
+                _forumTopicTopMessage.insert(effectiveTopic, qMax(_forumTopicTopMessage.value(effectiveTopic, 0), messageRow["messageId"].toInt()));
+                if (findForumTopic(effectiveTopic) >= 0)
+                    updateTopicFromMessage(messageRow, effectiveTopic, false);
+            }
+            if (_repliesRequest && effectiveTopic != _topicId) {
+                // Message belongs to another topic; only the topic list changes.
+                updateUnreadAnchor();
+                break;
+            }
+        }
+
         qint32 oldSize = _history.size();
 
         beginInsertRows(QModelIndex(), _history.size(), _history.size());
-        TgObject messageRow = createRow(message, sender, users, chats);
         _history.append(messageRow);
         endInsertRows();
 
@@ -1565,23 +1865,8 @@ void MessagesModel::gotUpdate(TgObject update, TgLongVariant messageId, TgList u
             emit dataChanged(index(oldSize - 1), index(oldSize - 1));
         }
 
-        if (_avatarDownloader) {
-            _avatarDownloader->downloadAvatar(sender);
-            _avatarDownloader->downloadPhoto(messageRow["_photoToDownload"].toMap());
-        }
-
-        if (!messageRow["out"].toBool()) {
+        if (!_isForumPeer && !messageRow["out"].toBool())
             ++_unreadCountNow;
-            if (_isForumPeer) {
-                const qint32 rowTid = messageRow["topicId"].toInt();
-                const qint32 effectiveTopic = rowTid > 0 ? rowTid
-                        : (_forumGeneralTopicId > 0 ? _forumGeneralTopicId : 1);
-                if (_forumTopicsReceived || effectiveTopic > 0)
-                    _forumTopicUnread.insert(effectiveTopic, _forumTopicUnread.value(effectiveTopic, 0) + 1);
-                if (messageRow["messageId"].toInt() > _forumTopicTopMessage.value(effectiveTopic, 0))
-                    _forumTopicTopMessage.insert(effectiveTopic, messageRow["messageId"].toInt());
-            }
-        }
         updateUnreadAnchor();
         emit scrollForNew();
         break;
@@ -1618,6 +1903,15 @@ void MessagesModel::gotUpdate(TgObject update, TgLongVariant messageId, TgList u
         _forumTopicReadMax.insert(topicId, qMax(_forumTopicReadMax.value(topicId, 0), readMax));
         if (_forumTopicTopMessage.value(topicId, 0) <= readMax)
             _forumTopicUnread.insert(topicId, 0);
+        const qint32 unread = _forumTopicUnread.value(topicId, 0);
+        updateTopicEntry(topicId, unread, readMax);
+        if (_repliesRequest && topicId == _topicId) {
+            _unreadCountNow = unread;
+            emit unreadCountChanged();
+        } else if (!_repliesRequest) {
+            _unreadCountNow = forumUnreadCount();
+            emit unreadCountChanged();
+        }
         updateUnreadAnchor();
         break;
     }
@@ -1706,7 +2000,15 @@ void MessagesModel::sendMessage(QString message)
         return;
     }
 
-    _sentMessages.insert(_client->messagesSendMessage(_inputPeer, message, _media).toLongLong(), message);
+    TgObject replyTo;
+    if (_isForumPeer && _repliesRequest && _topicId > 0 && _topicId != _forumGeneralTopicId) {
+        // Post into the opened forum topic. top_msg_id selects the topic;
+        // reply_to_msg_id points to an existing message of that topic.
+        ID_PROPERTY(replyTo) = TLType::InputReplyToMessage;
+        replyTo["reply_to_msg_id"] = _forumTopicTopMessage.value(_topicId, _topicId);
+        replyTo["top_msg_id"] = _topicId;
+    }
+    _sentMessages.insert(_client->messagesSendMessage(_inputPeer, message, _media, randomLong(), replyTo).toLongLong(), message);
     cancelUpload();
 }
 

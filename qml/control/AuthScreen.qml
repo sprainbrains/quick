@@ -8,6 +8,9 @@ Rectangle {
     id: authScreen
     property int currentIndex: 0
     state: "INTRO"
+    Behavior on y {
+        NumberAnimation { duration: 150; easing.type: Easing.OutQuad }
+    }
 
     onCurrentIndexChanged: {
         if (currentIndex == 0)
