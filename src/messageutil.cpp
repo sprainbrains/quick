@@ -3,6 +3,7 @@
 #include "tlschema.h"
 #include "tgclient.h"
 #include <QDateTime>
+#include <QLocale>
 #include <QCoreApplication>
 #include <QRegularExpression>
 
@@ -197,6 +198,27 @@ static void addProxyLinkEntities(const QString &text, TgList &entities)
         entity["length"] = length;
         entities.append(entity);
     }
+}
+
+QString formatMessageTime(qint32 timestamp)
+{
+    const QDateTime dateTime = QDateTime::fromTime_t(timestamp);
+    const QDate date = dateTime.date();
+    const QDate today = QDate::currentDate();
+    const QString time = dateTime.time().toString(QStringLiteral("hh:mm"));
+    if (date == today)
+        return time;
+    // Older than one day but within the last week: weekday + time.
+    const qint64 ageDays = date.daysTo(today);
+    if (ageDays > 0 && ageDays <= 7) {
+        const QString weekday = QLocale::system().dayName(date.dayOfWeek(), QLocale::ShortFormat);
+        return weekday + QStringLiteral(" ") + time;
+    }
+    // Older than a week within the current year: day.month + time.
+    if (date.year() == today.year())
+        return dateTime.toString(QStringLiteral("dd.MM")) + QStringLiteral(" ") + time;
+    // Older than a year: day.month.year + time.
+    return dateTime.toString(QStringLiteral("dd.MM.yyyy")) + QStringLiteral(" ") + time;
 }
 
 QString messageToHtml(QString text, TgList entities)

@@ -586,7 +586,7 @@ TgObject MessagesModel::createRow(TgObject message, TgObject sender, TgList user
     row["date"] = message["date"];
     row["grouped_id"] = message["grouped_id"];
     //TODO 12-hour format
-    row["messageTime"] = QDateTime::fromTime_t(qMax(message["date"].toInt(), message["edit_date"].toInt())).toString("hh:mm");
+    row["messageTime"] = formatMessageTime(qMax(message["date"].toInt(), message["edit_date"].toInt()));
     //TODO replies support
     row["messageText"] = messageToHtml(message["message"].toString(), message["entities"].toList());
     row["sender"] = TgClient::toInputPeer(sender);

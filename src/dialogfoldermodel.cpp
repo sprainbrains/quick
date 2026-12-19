@@ -391,11 +391,24 @@ void DialogFolderModel::onSourceDataChanged(const QModelIndex &topLeft,
     if (!_source || !topLeft.isValid() || !bottomRight.isValid())
         return;
 
+    bool membershipChanged = false;
     for (int sourceRow = topLeft.row(); sourceRow <= bottomRight.row(); ++sourceRow) {
         const int proxyRow = indexOfSourceRow(sourceRow);
+        const bool present = proxyRow >= 0;
+        // Accepted membership can change with unread counters, unread mark,
+        // archive folder or muted flag (exclude_read/exclude_muted/
+        // exclude_archived). Refresh the proxy filter in that case instead of
+        // leaving stale rows visible (or missing) until the folder list is
+        // rebuilt.
+        if (present != acceptRow(sourceRow)) {
+            membershipChanged = true;
+            continue;
+        }
         if (proxyRow >= 0)
             emit dataChanged(index(proxyRow), index(proxyRow), roles);
     }
+    if (membershipChanged)
+        refreshFilter();
 }
 
 void DialogFolderModel::onSourceLayoutAboutToBeChanged()

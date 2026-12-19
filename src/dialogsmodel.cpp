@@ -23,7 +23,15 @@ static void mergeGlobalPeers(TgList &target, const TgList &source)
             const TgObject existing = target[j].toMap();
             if (TgClient::commonPeerType(existing) == TgClient::commonPeerType(peer)
                     && TgClient::getPeerId(existing) == TgClient::getPeerId(peer)) {
-                target[j] = peer;
+                // Merge instead of replacing wholesale: a later raw peer
+                // object (e.g. a dialog cache row) can omit dialog-only
+                // fields such as folder_id or unread counts.
+                TgObject merged = existing;
+                for (TgObject::const_iterator it = peer.constBegin(); it != peer.constEnd(); ++it) {
+                    if (!it.value().isNull())
+                        merged.insert(it.key(), it.value());
+                }
+                target[j] = merged;
                 found = true;
                 break;
             }
@@ -533,7 +541,8 @@ void DialogsModel::syncPeerState(TgObject &dialog)
         "unread_poll_votes_count",
         "read_inbox_max_id",
         "read_outbox_max_id",
-        "unread_mark"
+        "folder_id",
+        "silent"
     };
     for (const char *key : keys) {
         if (dialog.contains(key))
@@ -541,6 +550,10 @@ void DialogsModel::syncPeerState(TgObject &dialog)
     }
     if (dialog["topMessageId"].toInt() > 0)
         peerState["top_message"] = dialog["topMessageId"].toInt();
+    if (dialog.contains("notify_settings"))
+        peerState["notify_settings"] = dialog["notify_settings"];
+    if (dialog.contains("silent"))
+        peerState["silent"] = dialog["silent"];
     dialog["peerBytes"] = qSerialize(peerState);
 }
 
@@ -594,6 +607,10 @@ void DialogsModel::loadCache(qint64 userId)
             row["unread_count"] = 0;
         if (!row.contains("unread_mark"))
             row["unread_mark"] = false;
+        if (!row.contains("folder_id"))
+            row["folder_id"] = peer["folder_id"].toInt();
+        if (row.contains("messageDate"))
+            row["messageTime"] = formatMessageTime(row["messageDate"].toInt());
         row["folderRank"] = -1;
 
         if (row["avatar"].toString().isEmpty()) {
@@ -1090,7 +1107,8 @@ void DialogsModel::messagesGetDialogsResponse(TgObject data, TgLongVariant messa
 
 void DialogsModel::handleDialogMessage(TgObject &row, TgObject message, TgObject messageSender, TgList users, TgList chats)
 {
-    row["messageTime"] = QDateTime::fromTime_t(qMax(message["date"].toInt(), message["edit_date"].toInt())).toString("hh:mm");
+    row["messageDate"] = qMax(message["date"].toInt(), message["edit_date"].toInt());
+    row["messageTime"] = formatMessageTime(row["messageDate"].toInt());
 
     QString messageSenderName;
 
@@ -1142,15 +1160,30 @@ TgObject DialogsModel::createRow(TgObject dialog, TgObject peer, TgObject messag
     row["unread_mentions_count"] = dialog["unread_mentions_count"].toInt();
     row["unread_reactions_count"] = dialog["unread_reactions_count"].toInt();
     row["unread_poll_votes_count"] = dialog["unread_poll_votes_count"].toInt();
+    row["notify_settings"] = dialog["notify_settings"].toMap();
     row["silent"] = dialog["notify_settings"].toMap()["silent"].toBool();
     row["topMessageId"] = dialog["top_message"].toInt();
     row["read_inbox_max_id"] = dialog["read_inbox_max_id"].toInt();
     row["read_outbox_max_id"] = dialog["read_outbox_max_id"].toInt();
+    row["folder_id"] = dialog["folder_id"].toInt();
     row["folderRank"] = -1;
 
+    // The dialog state (unread counters, read boundary, archive folder and
+    // notification settings) lives on the dialog row; overlay it on the raw
+    // peer so the serialized peer passed to MessagesModel is authoritative.
     TgObject inputPeer = peer;
-    inputPeer.unite(dialog);
     ID_PROPERTY(inputPeer) = ID_PROPERTY(peer);
+    inputPeer["read_inbox_max_id"] = row["read_inbox_max_id"];
+    inputPeer["read_outbox_max_id"] = row["read_outbox_max_id"];
+    inputPeer["unread_count"] = row["unread_count"];
+    inputPeer["unread_mark"] = row["unread_mark"];
+    inputPeer["unread_mentions_count"] = row["unread_mentions_count"];
+    inputPeer["unread_reactions_count"] = row["unread_reactions_count"];
+    inputPeer["unread_poll_votes_count"] = row["unread_poll_votes_count"];
+    inputPeer["top_message"] = row["topMessageId"];
+    inputPeer["folder_id"] = row["folder_id"];
+    inputPeer["notify_settings"] = dialog["notify_settings"].toMap();
+    inputPeer["silent"] = row["silent"];
     row["peerBytes"] = qSerialize(inputPeer);
 
     Q_UNUSED(folders);
@@ -1253,7 +1286,20 @@ bool DialogsModel::folderContains(qint32 row, qint32 folderIndex)
     TgList membership = stored["folders"].toList();
     if (stored["folderRevision"].toInt() != revision || membership.size() != folders.size()) {
         membership.clear();
-        const TgObject peer = stored["peer"].toMap();
+        // Unread counters, archive folder and mute state belong to the dialog
+        // row, while the raw User/Chat/Channel peer only carries identity and
+        // type. Build the lookup object with authoritative dialog fields.
+        TgObject peer = stored["peer"].toMap();
+        peer["unread_count"] = stored["unread_count"].toInt();
+        peer["unread_mark"] = stored["unread_mark"].toBool();
+        peer["unread_mentions_count"] = stored["unread_mentions_count"].toInt();
+        peer["unread_reactions_count"] = stored["unread_reactions_count"].toInt();
+        peer["unread_poll_votes_count"] = stored["unread_poll_votes_count"].toInt();
+        peer["folder_id"] = stored["folder_id"].toInt();
+        TgObject notify = peer["notify_settings"].toMap();
+        notify["silent"] = stored["silent"].toBool() || notify["silent"].toBool();
+        peer["notify_settings"] = notify;
+        peer["silent"] = notify["silent"].toBool();
         for (qint32 j = 0; j < folders.size(); ++j)
             membership.append(_folders->matchesFilterIndex(j, peer));
         stored["folders"] = membership;
@@ -1547,6 +1593,81 @@ void DialogsModel::gotUpdate(TgObject update, TgLongVariant messageId, TgList us
         if (wasUnread != isUnread(rowIndex))
             notifyFoldersUnread();
         scheduleCacheSave();
+        break;
+    }
+    case TLType::UpdateNotifySettings:
+    {
+        // Mute/unmute changes affect folder filters (exclude_muted).
+        TgObject notifyPeer = update["peer"].toMap();
+        TgObject peer = notifyPeer["peer"].toMap();
+        if (ID(peer) == 0)
+            break;
+        qint32 rowIndex = -1;
+        for (qint32 i = 0; i < _dialogs.size(); ++i) {
+            if (samePeer(_dialogs[i]["peer"].toMap(), peer)) {
+                rowIndex = i;
+                break;
+            }
+        }
+        if (rowIndex < 0)
+            break;
+        TgObject &dialog = _dialogs[rowIndex];
+        TgObject settings = update["notify_settings"].toMap();
+        const bool silent = settings["silent"].toBool();
+        if (dialog["silent"].toBool() == silent && dialog["notify_settings"].toMap() == settings)
+            break;
+        dialog["silent"] = silent;
+        dialog["notify_settings"] = settings;
+        // The notify settings are also stored on the peer object so cached
+        // rows and folder lookups without a separate dialog store see them.
+        TgObject peerState = dialog["peer"].toMap();
+        if (!peerState.isEmpty()) {
+            peerState["notify_settings"] = settings;
+            dialog["peer"] = peerState;
+        }
+        dialog["folderRevision"] = -1;
+        syncPeerState(dialog);
+        emit dataChanged(index(rowIndex), index(rowIndex));
+        notifyFoldersUnread();
+        scheduleCacheSave();
+        break;
+    }
+    case TLType::UpdateFolderPeers:
+    {
+        // An update can assign dialogs to or remove them from the archive.
+        // Update the stored folder and refresh folder membership for rows
+        // affected by the change (on a background/unknown peer refresh the
+        // dialog list so future list data includes the new folder).
+        TgList folderPeers = update["folder_peers"].toList();
+        bool membershipChanged = false;
+        for (qint32 k = 0; k < folderPeers.size(); ++k) {
+            TgObject folderPeer = folderPeers[k].toMap();
+            TgObject peer = folderPeer["peer"].toMap();
+            const qint32 newFolder = folderPeer["folder_id"].toInt();
+            qint32 rowIndex = -1;
+            for (qint32 i = 0; i < _dialogs.size(); ++i) {
+                if (samePeer(_dialogs[i]["peer"].toMap(), peer)) {
+                    rowIndex = i;
+                    break;
+                }
+            }
+            if (rowIndex < 0) {
+                refreshLatestDialogsScheduled();
+                continue;
+            }
+            TgObject &dialog = _dialogs[rowIndex];
+            if (dialog["folder_id"].toInt() == newFolder)
+                continue;
+            dialog["folder_id"] = newFolder;
+            dialog["folderRevision"] = -1;
+            syncPeerState(dialog);
+            emit dataChanged(index(rowIndex), index(rowIndex));
+            membershipChanged = true;
+        }
+        if (membershipChanged) {
+            notifyFoldersUnread();
+            scheduleCacheSave();
+        }
         break;
     }
     case TLType::UpdateDialogUnreadMark:

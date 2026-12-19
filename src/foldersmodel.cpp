@@ -7,6 +7,7 @@
 #include <QDataStream>
 #include <QSaveFile>
 #include <QStandardPaths>
+#include <QDateTime>
 
 FoldersModel::FoldersModel(QObject *parent)
     : QAbstractListModel(parent)
@@ -500,6 +501,79 @@ void FoldersModel::rebuildMatchers()
     _matcherRevision = _revision;
 }
 
+static bool peerHasUnreadMessages(const TgObject &peer)
+{
+    return peer["unread_mark"].toBool()
+            || peer["unread_count"].toInt() > 0;
+}
+
+static bool peerHasUnreadMentions(const TgObject &peer)
+{
+    return peer["unread_mentions_count"].toInt() > 0
+            || peer["unread_reactions_count"].toInt() > 0
+            || peer["unread_poll_votes_count"].toInt() > 0;
+}
+
+static bool peerIsMuted(const TgObject &peer)
+{
+    if (peer["silent"].toBool())
+        return true;
+    const TgObject settings = peer["notify_settings"].toMap();
+    if (settings["silent"].toBool())
+        return true;
+    const qint32 muteUntil = settings["mute_until"].toInt();
+    return muteUntil > static_cast<qint32>(QDateTime::currentDateTime().toTime_t());
+}
+
+static bool peerMatchesFilterTypeAndState(const TgObject &filter, const TgObject &peer)
+{
+    // A folder that has no type/state criteria and no explicit lists is not
+    // a catch-all: Telegram's default folder is handled before this point.
+    const quint32 flags = filter["flags"].toUInt();
+    const bool hasTypeFilter = (flags & 31u) != 0;
+    const bool hasStateFilter = (flags & (2048u | 4096u | 8192u)) != 0;
+    const bool hasLists = !filter["pinned_peers"].toList().isEmpty()
+            || !filter["include_peers"].toList().isEmpty()
+            || !filter["exclude_peers"].toList().isEmpty();
+    if (!hasTypeFilter && !hasStateFilter && !hasLists)
+        return false;
+
+    // Unread mentions keep a dialog visible even when it is muted or has no
+    // other unread messages (same rule as Telegram clients).
+    if (!peerHasUnreadMentions(peer)) {
+        if (filter["exclude_muted"].toBool() && peerIsMuted(peer))
+            return false;
+
+        if (filter["exclude_read"].toBool() && !peerHasUnreadMessages(peer))
+            return false;
+    }
+
+    if (filter["exclude_archived"].toBool() && peer["folder_id"].toInt() != 0)
+        return false;
+
+    const bool user = TgClient::isUser(peer);
+    const bool bot = user && peer["bot"].toBool();
+    const bool self = user && peer["self"].toBool();
+
+    // Telegram treats bots separately from both contacts and non-contacts.
+    if (bot)
+        return filter["bots"].toBool();
+
+    if (filter["contacts"].toBool() && user && (self || peer["contact"].toBool()))
+        return true;
+
+    if (filter["non_contacts"].toBool() && user && !self && !peer["contact"].toBool())
+        return true;
+
+    if (filter["groups"].toBool() && TgClient::isGroup(peer))
+        return true;
+
+    if (filter["broadcasts"].toBool() && TgClient::isChannel(peer))
+        return true;
+
+    return false;
+}
+
 bool FoldersModel::matchesFilterIndex(qint32 folderIndex, TgObject peer)
 {
     if (folderIndex < 0 || folderIndex >= _folders.size())
@@ -527,106 +601,36 @@ bool FoldersModel::matchesFilterIndex(qint32 folderIndex, TgObject peer)
     if (_excludeSets.at(folderIndex).contains(key))
         return false;
 
-    if (filter["exclude_muted"].toBool() && peer["notify_settings"].toMap()["silent"].toBool())
-        return false;
-
-    if (filter["exclude_read"].toBool() && !peer["unread_mark"].toBool()
-            && !peer["unread_count"].toBool()
-            && !peer["unread_mentions_count"].toBool()
-            && !peer["unread_reactions_count"].toBool()
-            && !peer["unread_poll_votes_count"].toBool()) {
-        return false;
-    }
-
-    if (filter["exclude_archived"].toBool() && peer["folder_id"].toBool())
-        return false;
-
-    if (filter["contacts"].toBool() && TgClient::isUser(peer) && peer["contact"].toBool())
-        return true;
-
-    if (filter["non_contacts"].toBool() && TgClient::isUser(peer) && !peer["contact"].toBool())
-        return true;
-
-    if (filter["groups"].toBool() && TgClient::isGroup(peer))
-        return true;
-
-    if (filter["broadcasts"].toBool() && TgClient::isChannel(peer))
-        return true;
-
-    if (filter["bots"].toBool() && TgClient::isUser(peer) && peer["bot"].toBool())
-        return true;
-
-    return false;
+    return peerMatchesFilterTypeAndState(filter, peer);
 }
 
 bool FoldersModel::matchesFilter(TgObject filter, TgObject peer)
 {
-    if (GETID(filter) == TLType::DialogFilterDefault) {
+    if (GETID(filter) == TLType::DialogFilterDefault)
         return true;
-    }
 
     const TgList pinnedPeers = filter["pinned_peers"].toList();
     for (qint32 i = 0; i < pinnedPeers.size(); ++i) {
-        if (TgClient::peersEqual(peer, pinnedPeers[i].toMap())) {
+        if (TgClient::peersEqual(peer, pinnedPeers[i].toMap()))
             return true;
-        }
     }
 
-    TgList includePeers = filter["include_peers"].toList();
+    const TgList includePeers = filter["include_peers"].toList();
     for (qint32 i = 0; i < includePeers.size(); ++i) {
-        if (TgClient::peersEqual(peer, includePeers[i].toMap())) {
+        if (TgClient::peersEqual(peer, includePeers[i].toMap()))
             return true;
-        }
     }
 
-    if (GETID(filter) == TLType::DialogFilterChatlist) {
+    if (GETID(filter) == TLType::DialogFilterChatlist)
         return false;
-    }
 
-    TgList excludePeers = filter["exclude_peers"].toList();
+    const TgList excludePeers = filter["exclude_peers"].toList();
     for (qint32 i = 0; i < excludePeers.size(); ++i) {
-        if (TgClient::peersEqual(peer, excludePeers[i].toMap())) {
+        if (TgClient::peersEqual(peer, excludePeers[i].toMap()))
             return false;
-        }
     }
 
-    if (filter["exclude_muted"].toBool() && peer["notify_settings"].toMap()["silent"].toBool()) {
-        return false;
-    }
-
-    if (filter["exclude_read"].toBool() && !peer["unread_mark"].toBool()
-            && !peer["unread_count"].toBool()
-            && !peer["unread_mentions_count"].toBool()
-            && !peer["unread_reactions_count"].toBool()
-            && !peer["unread_poll_votes_count"].toBool()) {
-        return false;
-    }
-
-    if (filter["exclude_archived"].toBool() && peer["folder_id"].toBool()) {
-        return false;
-    }
-
-    if (filter["contacts"].toBool() && TgClient::isUser(peer) && peer["contact"].toBool()) {
-        return true;
-    }
-
-    if (filter["non_contacts"].toBool() && TgClient::isUser(peer) && !peer["contact"].toBool()) {
-        return true;
-    }
-
-    if (filter["groups"].toBool() && TgClient::isGroup(peer)) {
-        return true;
-    }
-
-    if (filter["broadcasts"].toBool() && TgClient::isChannel(peer)) {
-        return true;
-    }
-
-    if (filter["bots"].toBool() && TgClient::isUser(peer) && peer["bot"].toBool()) {
-        return true;
-    }
-
-    return false;
+    return peerMatchesFilterTypeAndState(filter, peer);
 }
 
 qint32 FoldersModel::pinnedRank(qint32 folderIndex, TgObject peer)
