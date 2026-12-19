@@ -990,7 +990,7 @@ void MessagesModel::updateTopicMessageCount(qint32 count)
 {
     if (!_repliesRequest || _topicId <= 0)
         return;
-    if (count == 0)
+    if (count <= 0)
         return;
     if (count == _topicMessageCount && !_topicSubtitle.isEmpty())
         return;

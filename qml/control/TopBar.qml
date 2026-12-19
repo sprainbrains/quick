@@ -149,10 +149,10 @@ Item {
                 id: avatarImage
                 visible: peerAvatar.length != 0
 
-                anchors.horizontalCenter: peerHeaderEmoji ? avatarRect.horizontalCenter : undefined
                 anchors.verticalCenter: parent.verticalCenter
-                anchors.left: peerHeaderEmoji ? undefined : parent.left
-                anchors.leftMargin: peerHeaderEmoji ? 0 : avatarRect.anchors.leftMargin
+                x: peerHeaderEmoji
+                   ? avatarRect.x + (avatarRect.width - width) / 2
+                   : avatarRect.x
 
                 width: peerHeaderEmoji ? avatarRect.width * 0.66 : 30 * kgScaling
                 height: width

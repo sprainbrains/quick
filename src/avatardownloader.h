@@ -28,6 +28,10 @@ private:
     QSet<qint64> _pendingPhotoIds;
     QHash<qint64, TgLongVariant> _requestsEmoji;
     QSet<qint64> _pendingEmojiIds;
+    QList<TgObject> _avatarQueue;
+    QSet<qint64> _queuedAvatarIds;
+    void startAvatarDownload(const TgObject &peer, qint64 photoId, const QString &avatarFilePath);
+    void drainAvatarQueue();
 
 public:
     explicit AvatarDownloader(QObject *parent = 0);

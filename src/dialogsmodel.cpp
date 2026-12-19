@@ -809,7 +809,15 @@ QVariant DialogsModel::data(const QModelIndex &index, int role) const
             if (!path.isEmpty())
                 return path;
         }
-        return row["avatar"];
+        const QString cached = row["avatar"].toString();
+        if (cached.isEmpty())
+            return cached;
+        if (cached.startsWith(QStringLiteral("file:///"))) {
+            const QString localPath = cached.mid(8);
+            if (!QFile::exists(localPath))
+                return QString();
+        }
+        return cached;
     }
 
     return row[roleNames()[role]];
@@ -891,7 +899,6 @@ void DialogsModel::authorized(TgLongVariant userId)
         if (userId.toLongLong() != 0) {
             loadCache(userId.toLongLong());
             setLoading(true);
-            requestMissingAvatars();
             refreshLatestDialogsScheduled();
         }
     } else if (userId.toLongLong() != 0) {

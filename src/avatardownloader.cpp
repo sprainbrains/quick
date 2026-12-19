@@ -76,6 +76,16 @@ static bool ensureRoundedAvatar(const QString &rawPath, const QString &targetPat
     return rounded.save(targetPath);
 }
 
+// Returns false for missing, 0-byte or corrupt raw avatar files so they get
+// treated as a cache miss and re-downloaded instead of leaving a permanently
+// broken entry.
+static bool rawAvatarValid(const QString &rawPath)
+{
+    if (!QFile::exists(rawPath) || QFileInfo(rawPath).size() <= 0)
+        return false;
+    return !QImage(rawPath).isNull();
+}
+
 // Returns a cached, pre-rounded avatar file URL. Regular chats get a circle,
 // forums a slightly rounded square. Both are rendered from the same raw
 // square cache image (<photoId>.jpg) so the masking cost is paid once at
@@ -86,7 +96,7 @@ QString AvatarDownloader::avatarPath(TgObject peer, bool forum) const
     if (!photoId || !_client)
         return QString();
     const QString rawPath = avatarRawPath(photoId);
-    if (!QFile::exists(rawPath) || QFileInfo(rawPath).size() <= 0)
+    if (!rawAvatarValid(rawPath))
         return QString();
     const QString targetPath = rawPath + (forum ? QStringLiteral(".forum.png") : QStringLiteral(".png"));
     if (!QFile::exists(targetPath)) {
@@ -136,20 +146,36 @@ void AvatarDownloader::readDatabase()
         const QStringList files = avatarDir.entryList(QStringList() << QStringLiteral("*.jpg"), QDir::Files);
         for (int i = 0; i < files.size(); ++i) {
             const QString name = files.at(i);
-            if (name.endsWith(QStringLiteral(".thumbnail.jpg")))
+            if (!name.endsWith(QStringLiteral(".jpg")))
+                continue;
+            const QString base = name.left(name.length() - 4);
+            if (base.isEmpty())
+                continue;
+            bool digitsOnly = true;
+            for (int j = 0; j < base.length(); ++j) {
+                if (!base.at(j).isDigit()) {
+                    digitsOnly = false;
+                    break;
+                }
+            }
+            if (!digitsOnly)
                 continue;
             const QString fullPath = avatarDir.absoluteFilePath(name);
             bool ok = false;
-            const qint64 id = name.section('.', 0, 0).toLongLong(&ok);
-            if (ok && id && QFileInfo(fullPath).size() <= 0) {
+            const qint64 id = base.toLongLong(&ok);
+            if (!ok || !id)
+                continue;
+            if (!rawAvatarValid(fullPath)) {
                 // Remove leftovers from failed downloads; they will be
                 // re-requested on the next dialogs update.
                 QFile::remove(fullPath);
+                QFile::remove(fullPath + QStringLiteral(".png"));
+                QFile::remove(fullPath + QStringLiteral(".forum.png"));
                 _downloadedAvatarIds.remove(id);
                 _downloadedAvatars.removeAll(id);
                 continue;
             }
-            if (ok && id && !_downloadedAvatarIds.contains(id)) {
+            if (!_downloadedAvatarIds.contains(id)) {
                 _downloadedAvatarIds.insert(id);
                 _downloadedAvatars.append(id);
             }
@@ -179,6 +205,8 @@ void AvatarDownloader::clearCache()
     _pendingEmojiIds.clear();
     _requestsAvatars.clear();
     _requestsPhotos.clear();
+    _avatarQueue.clear();
+    _queuedAvatarIds.clear();
     EmojiCache::clearAll();
     saveDatabase();
     emit cacheCleared();
@@ -198,6 +226,8 @@ void AvatarDownloader::setClient(QObject *client)
 
     _requestsAvatars.clear();
     _requestsPhotos.clear();
+    _avatarQueue.clear();
+    _queuedAvatarIds.clear();
     readDatabase();
 
     if (!_client) return;
@@ -223,6 +253,8 @@ void AvatarDownloader::authorized(TgLongVariant userId)
         _pendingPhotoIds.clear();
         _pendingEmojiIds.clear();
         _requestsEmoji.clear();
+        _avatarQueue.clear();
+        _queuedAvatarIds.clear();
         _userId = userId;
     }
 }
@@ -312,6 +344,40 @@ qint64 AvatarDownloader::downloadPhoto(TgObject photo)
     return photoId;
 }
 
+static const int kMaxConcurrentAvatarDownloads = 8;
+
+void AvatarDownloader::startAvatarDownload(const TgObject &peer, qint64 photoId, const QString &avatarFilePath)
+{
+    const qint64 loadingId = _client->downloadFile(avatarFilePath, peer).toLongLong();
+    if (loadingId != 0) {
+        _requestsAvatars[loadingId] = photoId;
+        _pendingAvatarIds.insert(photoId);
+    }
+}
+
+void AvatarDownloader::drainAvatarQueue()
+{
+    if (!_client || !_client->isAuthorized())
+        return;
+    while (!_avatarQueue.isEmpty()
+           && _requestsAvatars.size() < kMaxConcurrentAvatarDownloads) {
+        const TgObject peer = _avatarQueue.takeFirst();
+        const qint64 photoId = peerPhotoId(peer);
+        _queuedAvatarIds.remove(photoId);
+        if (!photoId || _pendingAvatarIds.contains(photoId))
+            continue;
+        const QString avatarFilePath = avatarRawPath(photoId);
+        if (rawAvatarValid(avatarFilePath))
+            continue;
+        if (QFile::exists(avatarFilePath)) {
+            QFile::remove(avatarFilePath);
+            QFile::remove(avatarFilePath + QStringLiteral(".png"));
+            QFile::remove(avatarFilePath + QStringLiteral(".forum.png"));
+        }
+        startAvatarDownload(peer, photoId, avatarFilePath);
+    }
+}
+
 qint64 AvatarDownloader::downloadAvatar(TgObject peer)
 {
     QMutexLocker lock(&_mutex);
@@ -330,23 +396,29 @@ qint64 AvatarDownloader::downloadAvatar(TgObject peer)
     QString relativePath = "Kutegram_avatars/" + QString::number(photoId) + ".jpg";
     QString avatarFilePath = _client->sessionDirectory().absoluteFilePath(relativePath);
 
-    const bool avatarCached = QFile::exists(avatarFilePath) && QFileInfo(avatarFilePath).size() > 0;
+    const bool avatarCached = rawAvatarValid(avatarFilePath);
     if (!avatarCached) {
         if (_downloadedAvatarIds.remove(photoId)) {
             _downloadedAvatars.removeAll(photoId);
             saveDatabase();
         }
-        // A 0-byte or corrupt file from a previously failed download must not
-        // block retrying.
-        if (QFile::exists(avatarFilePath))
+        // A 0-byte or corrupt file from a previously failed download (or a
+        // truncated older response) must not block retrying.
+        if (QFile::exists(avatarFilePath)) {
             QFile::remove(avatarFilePath);
+            QFile::remove(avatarFilePath + QStringLiteral(".png"));
+            QFile::remove(avatarFilePath + QStringLiteral(".forum.png"));
+        }
         if (_pendingAvatarIds.contains(photoId))
             return photoId;
-        qint64 loadingId = _client->downloadFile(avatarFilePath, peer).toLongLong();
-        if (loadingId != 0) {
-            _requestsAvatars[loadingId] = photoId;
-            _pendingAvatarIds.insert(photoId);
+        if (_queuedAvatarIds.contains(photoId))
+            return photoId;
+        if (_requestsAvatars.size() >= kMaxConcurrentAvatarDownloads) {
+            _avatarQueue.append(peer);
+            _queuedAvatarIds.insert(photoId);
+            return photoId;
         }
+        startAvatarDownload(peer, photoId, avatarFilePath);
     } else {
         if (!_downloadedAvatarIds.contains(photoId)) {
             _downloadedAvatarIds.insert(photoId);
@@ -354,8 +426,10 @@ qint64 AvatarDownloader::downloadAvatar(TgObject peer)
             saveDatabase();
         }
         const QString circlePath = avatarFilePath + QStringLiteral(".png");
-        if (!ensureRoundedAvatar(avatarFilePath, circlePath, 0.5))
+        if (!ensureRoundedAvatar(avatarFilePath, circlePath, 0.5)) {
+            QFile::remove(avatarFilePath);
             return 0;
+        }
 #if QT_VERSION >= 0x050000
         emit avatarDownloaded(photoId, "file:///" + circlePath);
 #else
@@ -426,12 +500,14 @@ void AvatarDownloader::fileDownloaded(TgLongVariant fileId, QString filePath)
         // shown as a forum (more square) or as a regular chat.
         QFile file(filePath);
         if (!file.open(QFile::ReadOnly)) {
+            drainAvatarQueue();
             return;
         }
         const QByteArray data = file.readAll();
         file.close();
         if (data.isEmpty() || QImage::fromData(data).isNull()) {
             QFile::remove(filePath);
+            drainAvatarQueue();
             return;
         }
         // Drop derived rounded versions so they are re-rendered from the
@@ -445,13 +521,15 @@ void AvatarDownloader::fileDownloaded(TgLongVariant fileId, QString filePath)
             saveDatabase();
         }
         const QString circlePath = filePath + QStringLiteral(".png");
-        if (!ensureRoundedAvatar(filePath, circlePath, 0.5))
-            return;
+        const bool roundedOk = ensureRoundedAvatar(filePath, circlePath, 0.5);
+        if (roundedOk) {
     #if QT_VERSION >= 0x050000
-        emit avatarDownloaded(photoId, "file:///" + circlePath);
+            emit avatarDownloaded(photoId, "file:///" + circlePath);
     #else
-        emit avatarDownloaded(photoId, circlePath);
+            emit avatarDownloaded(photoId, circlePath);
     #endif
+        }
+        drainAvatarQueue();
         return;
     }
 
@@ -499,6 +577,7 @@ void AvatarDownloader::fileDownloadCanceled(TgLongVariant fileId, QString filePa
         if (_client)
             QFile::remove(_client->sessionDirectory().absoluteFilePath(
                               QStringLiteral("Kutegram_avatars/") + QString::number(photoId.toLongLong()) + QStringLiteral(".jpg")));
+        drainAvatarQueue();
     }
     const TgLongVariant photo = _requestsPhotos.take(id);
     if (!photo.isNull())
