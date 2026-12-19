@@ -215,10 +215,14 @@ void DialogFolderModel::refreshFilter()
 
 int DialogFolderModel::indexOfSourceRow(qint32 sourceRow) const
 {
-    const QVector<int>::const_iterator it = std::lower_bound(_rows.constBegin(), _rows.constEnd(), int(sourceRow));
-    if (it == _rows.constEnd() || *it != sourceRow)
-        return -1;
-    return int(it - _rows.constBegin());
+    // _rows is not sorted by source row for non-default folders: pinned chats
+    // come first (ordered by pinned rank), followed by the rest. Do not use
+    // binary search here or dataChanged for arbitrary rows is lost.
+    for (int i = 0; i < _rows.size(); ++i) {
+        if (_rows.at(i) == int(sourceRow))
+            return i;
+    }
+    return -1;
 }
 
 int DialogFolderModel::rowCount(const QModelIndex &parent) const
@@ -384,14 +388,13 @@ void DialogFolderModel::onSourceDataChanged(const QModelIndex &topLeft,
                                             const QModelIndex &bottomRight,
                                             const QVector<int> &roles)
 {
-    Q_UNUSED(roles);
     if (!_source || !topLeft.isValid() || !bottomRight.isValid())
         return;
 
     for (int sourceRow = topLeft.row(); sourceRow <= bottomRight.row(); ++sourceRow) {
         const int proxyRow = indexOfSourceRow(sourceRow);
         if (proxyRow >= 0)
-            emit dataChanged(index(proxyRow), index(proxyRow));
+            emit dataChanged(index(proxyRow), index(proxyRow), roles);
     }
 }
 
