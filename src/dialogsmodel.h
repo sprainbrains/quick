@@ -125,6 +125,7 @@ public:
     void scheduleHeadRefresh();
     static bool samePeer(const TgObject &a, const TgObject &b);
     void syncPeerState(TgObject &dialog);
+    void requestMissingAvatars();
 
 signals:
     void sendNotification(qint64 peerId, QString peerName, QString senderName, QString text, bool silent);

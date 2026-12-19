@@ -15,6 +15,7 @@ Item {
     property bool peerHeaderForum: false
     property bool peerHeaderEmoji: false
     property bool forumHeaderForum: false
+    property bool forumHeaderEmoji: false
 
     id: topBarRoot
     height: 40 * kgScaling
@@ -336,6 +337,7 @@ Item {
         forumAvatar = peerAvatar;
         forumTooltip = peerTooltip;
         forumHeaderForum = peerHeaderForum;
+        forumHeaderEmoji = peerHeaderEmoji;
     }
 
     function restoreForumHeader() {
@@ -345,6 +347,7 @@ Item {
         peerAvatar = forumAvatar;
         peerTooltip = forumTooltip;
         peerHeaderForum = forumHeaderForum;
+        peerHeaderEmoji = forumHeaderEmoji;
     }
 
     function menuButtonClicked() {

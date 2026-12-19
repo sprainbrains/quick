@@ -86,7 +86,7 @@ QString AvatarDownloader::avatarPath(TgObject peer, bool forum) const
     if (!photoId || !_client)
         return QString();
     const QString rawPath = avatarRawPath(photoId);
-    if (!QFile::exists(rawPath))
+    if (!QFile::exists(rawPath) || QFileInfo(rawPath).size() <= 0)
         return QString();
     const QString targetPath = rawPath + (forum ? QStringLiteral(".forum.png") : QStringLiteral(".png"));
     if (!QFile::exists(targetPath)) {
@@ -138,8 +138,17 @@ void AvatarDownloader::readDatabase()
             const QString name = files.at(i);
             if (name.endsWith(QStringLiteral(".thumbnail.jpg")))
                 continue;
+            const QString fullPath = avatarDir.absoluteFilePath(name);
             bool ok = false;
             const qint64 id = name.section('.', 0, 0).toLongLong(&ok);
+            if (ok && id && QFileInfo(fullPath).size() <= 0) {
+                // Remove leftovers from failed downloads; they will be
+                // re-requested on the next dialogs update.
+                QFile::remove(fullPath);
+                _downloadedAvatarIds.remove(id);
+                _downloadedAvatars.removeAll(id);
+                continue;
+            }
             if (ok && id && !_downloadedAvatarIds.contains(id)) {
                 _downloadedAvatarIds.insert(id);
                 _downloadedAvatars.append(id);
@@ -321,12 +330,16 @@ qint64 AvatarDownloader::downloadAvatar(TgObject peer)
     QString relativePath = "Kutegram_avatars/" + QString::number(photoId) + ".jpg";
     QString avatarFilePath = _client->sessionDirectory().absoluteFilePath(relativePath);
 
-    const bool avatarCached = QFile::exists(avatarFilePath);
+    const bool avatarCached = QFile::exists(avatarFilePath) && QFileInfo(avatarFilePath).size() > 0;
     if (!avatarCached) {
         if (_downloadedAvatarIds.remove(photoId)) {
             _downloadedAvatars.removeAll(photoId);
             saveDatabase();
         }
+        // A 0-byte or corrupt file from a previously failed download must not
+        // block retrying.
+        if (QFile::exists(avatarFilePath))
+            QFile::remove(avatarFilePath);
         if (_pendingAvatarIds.contains(photoId))
             return photoId;
         qint64 loadingId = _client->downloadFile(avatarFilePath, peer).toLongLong();
@@ -417,8 +430,10 @@ void AvatarDownloader::fileDownloaded(TgLongVariant fileId, QString filePath)
         }
         const QByteArray data = file.readAll();
         file.close();
-        if (data.isEmpty())
+        if (data.isEmpty() || QImage::fromData(data).isNull()) {
+            QFile::remove(filePath);
             return;
+        }
         // Drop derived rounded versions so they are re-rendered from the
         // fresh raw image.
         QFile::remove(filePath + QStringLiteral(".png"));
@@ -477,8 +492,14 @@ void AvatarDownloader::fileDownloadCanceled(TgLongVariant fileId, QString filePa
 
     const qint64 id = fileId.toLongLong();
     const TgLongVariant photoId = _requestsAvatars.take(id);
-    if (!photoId.isNull())
+    if (!photoId.isNull()) {
         _pendingAvatarIds.remove(photoId.toLongLong());
+        _downloadedAvatarIds.remove(photoId.toLongLong());
+        _downloadedAvatars.removeAll(photoId);
+        if (_client)
+            QFile::remove(_client->sessionDirectory().absoluteFilePath(
+                              QStringLiteral("Kutegram_avatars/") + QString::number(photoId.toLongLong()) + QStringLiteral(".jpg")));
+    }
     const TgLongVariant photo = _requestsPhotos.take(id);
     if (!photo.isNull())
         _pendingPhotoIds.remove(photo.toLongLong());

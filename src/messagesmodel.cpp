@@ -463,15 +463,6 @@ QString MessagesModel::formatCompactCount(qint32 count)
     return number + QString::fromUtf8("М");
 }
 
-void MessagesModel::setTopicTitle(const QString &title)
-{
-    QMutexLocker lock(&_mutex);
-    if (_topicTitle == title)
-        return;
-    _topicTitle = title;
-    emit topicChanged();
-}
-
 void MessagesModel::setTopicInfo(const QString &title, const QString &avatarText, const QString &emojiPath,
                                  const QColor &color, const QString &subtitle)
 {
@@ -580,11 +571,14 @@ void MessagesModel::setTopicId(qint32 topicId)
         const int cachedIndex = findForumTopic(topicId);
         if (cachedIndex >= 0) {
             const QVariantMap cachedTopic = _forumTopics.at(cachedIndex).toMap();
+            _topicTitle = cachedTopic.value(QStringLiteral("title")).toString();
+            _topicAvatarText = cachedTopic.value(QStringLiteral("avatarText")).toString();
+            _topicEmojiPath = cachedTopic.value(QStringLiteral("emojiPath")).toString();
+            _topicColor = cachedTopic.value(QStringLiteral("color")).value<QColor>();
             const qint32 cachedCount = cachedTopic.value(QStringLiteral("messageCount"), 0).toInt();
-            if (cachedCount > 0) {
-                _topicMessageCount = cachedCount;
+            _topicMessageCount = cachedCount;
+            if (cachedCount > 0)
                 _topicSubtitle = tr("%1 messages").arg(formatCompactCount(cachedCount));
-            }
         }
     }
     _repliesRequest = false;
@@ -992,24 +986,32 @@ void MessagesModel::messagesGetHistoryResponse(TgObject data, TgLongVariant mess
     }
 }
 
-void MessagesModel::handleHistoryResponse(TgObject data, TgLongVariant messageId)
+void MessagesModel::updateTopicMessageCount(qint32 count)
 {
-    if (_repliesRequest && _topicId > 0) {
-        const qint32 count = data["count"].toInt();
-        if (count > 0 && count != _topicMessageCount) {
-            _topicMessageCount = count;
-            _topicSubtitle = tr("%1 messages").arg(formatCompactCount(count));
-            const int index = findForumTopic(_topicId);
-            if (index >= 0) {
-                QVariantMap row = _forumTopics.at(index).toMap();
-                row[QStringLiteral("messageCount")] = count;
-                _forumTopics[index] = row;
-                emit forumTopicsChanged();
-                _forumCacheSaveTimer.start(500);
-            }
-            emit topicChanged();
+    if (!_repliesRequest || _topicId <= 0)
+        return;
+    if (count == 0)
+        return;
+    if (count == _topicMessageCount && !_topicSubtitle.isEmpty())
+        return;
+    _topicMessageCount = count;
+    _topicSubtitle = tr("%1 messages").arg(formatCompactCount(count));
+    const int index = findForumTopic(_topicId);
+    if (index >= 0) {
+        QVariantMap row = _forumTopics.at(index).toMap();
+        if (row.value(QStringLiteral("messageCount"), 0).toInt() != count) {
+            row[QStringLiteral("messageCount")] = count;
+            _forumTopics[index] = row;
+            emit forumTopicsChanged();
+            _forumCacheSaveTimer.start(500);
         }
     }
+    emit topicChanged();
+}
+
+void MessagesModel::handleHistoryResponse(TgObject data, TgLongVariant messageId)
+{
+    updateTopicMessageCount(data["count"].toInt());
     TgList messages = data["messages"].toList();
     TgList chats = data["chats"].toList();
     TgList users = data["users"].toList();
@@ -1117,22 +1119,7 @@ void MessagesModel::handleHistoryResponse(TgObject data, TgLongVariant messageId
 
 void MessagesModel::handleHistoryResponseUpwards(TgObject data, TgLongVariant messageId)
 {
-    if (_repliesRequest && _topicId > 0) {
-        const qint32 count = data["count"].toInt();
-        if (count > 0 && count != _topicMessageCount) {
-            _topicMessageCount = count;
-            _topicSubtitle = tr("%1 messages").arg(formatCompactCount(count));
-            const int index = findForumTopic(_topicId);
-            if (index >= 0) {
-                QVariantMap row = _forumTopics.at(index).toMap();
-                row[QStringLiteral("messageCount")] = count;
-                _forumTopics[index] = row;
-                emit forumTopicsChanged();
-                _forumCacheSaveTimer.start(500);
-            }
-            emit topicChanged();
-        }
-    }
+    updateTopicMessageCount(data["count"].toInt());
     TgList messages = data["messages"].toList();
     TgList chats = data["chats"].toList();
     TgList users = data["users"].toList();
@@ -1846,6 +1833,7 @@ void MessagesModel::emojiIconDownloaded(TgLongVariant emojiId, QString filePath)
 {
     QMutexLocker lock(&_mutex);
     bool changed = false;
+    const int activeTopicIndex = _topicId > 0 ? findForumTopic(_topicId) : -1;
     for (int i = 0; i < _forumTopics.size(); ++i) {
         QVariantMap row = _forumTopics.at(i).toMap();
         if (row.value(QStringLiteral("emojiId")).toLongLong() != emojiId.toLongLong())
@@ -1853,7 +1841,7 @@ void MessagesModel::emojiIconDownloaded(TgLongVariant emojiId, QString filePath)
         row[QStringLiteral("emojiPath")] = filePath;
         _forumTopics[i] = row;
         changed = true;
-        if (_topicId > 0 && findForumTopic(_topicId) == i && _topicEmojiPath != filePath) {
+        if (i == activeTopicIndex && _topicEmojiPath != filePath) {
             _topicEmojiPath = filePath;
             emit topicChanged();
         }

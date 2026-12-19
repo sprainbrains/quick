@@ -199,7 +199,6 @@ public slots:
     void setForumPeer(QByteArray bytes);
     qint32 topicId() const;
     void setTopicId(qint32 topicId);
-    void setTopicTitle(const QString &title);
     Q_INVOKABLE void setTopicInfo(const QString &title, const QString &avatarText, const QString &emojiPath, const QColor &color, const QString &subtitle);
     QString topicTitle() const;
     QString topicSubtitle() const;
@@ -214,6 +213,7 @@ public slots:
     int findForumTopic(qint32 topicId) const;
     void updateTopicEntry(qint32 topicId, qint32 unread, qint32 readMax);
     void updateTopicFromMessage(const TgObject &messageRow, qint32 topicId, bool countUnread);
+    void updateTopicMessageCount(qint32 count);
     void loadForumTopicsFromCache();
     void saveForumTopicsToCache();
     void refreshForumUnreadCount();

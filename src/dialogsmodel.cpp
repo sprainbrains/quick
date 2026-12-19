@@ -541,6 +541,23 @@ void DialogsModel::reloadAvatarPaths()
     }
     if (changed)
         scheduleCacheSave();
+    requestMissingAvatars();
+}
+
+void DialogsModel::requestMissingAvatars()
+{
+    if (!_avatarDownloader || !_client || !_client->isAuthorized() || _dialogs.isEmpty())
+        return;
+    for (qint32 i = 0; i < _dialogs.size(); ++i) {
+        const TgObject peer = _dialogs[i]["peer"].toMap();
+        const TgObject photo = peer["photo"].toMap();
+        if (photo["photo_id"].toLongLong() == 0)
+            continue;
+        const QString path = _avatarDownloader->avatarPath(peer, peer["forum"].toBool());
+        if (!path.isEmpty())
+            continue;
+        _avatarDownloader->downloadAvatar(peer);
+    }
 }
 
 QObject* DialogsModel::avatarDownloader() const
@@ -705,6 +722,7 @@ void DialogsModel::loadCache(qint64 userId)
             _lastPinnedIndex = i;
     }
     notifyFoldersUnread();
+    requestMissingAvatars();
 }
 
 void DialogsModel::saveCache()
@@ -873,6 +891,7 @@ void DialogsModel::authorized(TgLongVariant userId)
         if (userId.toLongLong() != 0) {
             loadCache(userId.toLongLong());
             setLoading(true);
+            requestMissingAvatars();
             refreshLatestDialogsScheduled();
         }
     } else if (userId.toLongLong() != 0) {
@@ -888,6 +907,8 @@ void DialogsModel::authorized(TgLongVariant userId)
             _headTimer.start(300);
         setLoading(true);
     }
+
+    requestMissingAvatars();
 }
 
 void DialogsModel::handleRpcError(qint32 errorCode, QString errorMessage, TgLongVariant messageId)

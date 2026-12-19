@@ -113,7 +113,8 @@ KG_MAIN_EXPORT int main(int argc, char *argv[])
     // render on systems without a color emoji font installed.
     {
         const int emojiFontId = QFontDatabase::addApplicationFont(QStringLiteral(":/fonts/NotoEmoji.ttf"));
-        Q_UNUSED(emojiFontId);
+        if (emojiFontId < 0)
+            qWarning() << "Failed to load bundled emoji font";
     }
 
     QTextCodec *codec = QTextCodec::codecForName("UTF-8");

@@ -11,7 +11,6 @@ Item {
     property string avatarText: ""
     property double emojiId: 0
     property string emojiPath: ""
-    property string emojiChar: ""
     property int unreadCount: 0
     property string messageTime: ""
     property string messageText: ""
