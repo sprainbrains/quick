@@ -217,8 +217,8 @@ QString formatMessageTime(qint32 timestamp)
     // Older than a week within the current year: day.month + time.
     if (date.year() == today.year())
         return dateTime.toString(QStringLiteral("dd.MM")) + QStringLiteral(" ") + time;
-    // Older than a year: day.month.year + time.
-    return dateTime.toString(QStringLiteral("dd.MM.yyyy")) + QStringLiteral(" ") + time;
+    // Older than a year: day.month.year (last two digits) + time.
+    return dateTime.toString(QStringLiteral("dd.MM.yy")) + QStringLiteral(" ") + time;
 }
 
 QString messageToHtml(QString text, TgList entities)
