@@ -100,8 +100,9 @@ symbian {
 INCLUDEPATH += src
 
 unix:!macx {
-    CONFIG += link_pkgconfig
-    PKGCONFIG += freetype2
+    # FreeType is dlopen'ed at runtime (the Aurora security profile does not
+    # allow apps to depend on libfreetype.so.6); only its headers are needed.
+    QMAKE_CXXFLAGS += $$system(pkg-config --cflags freetype2)
     DEFINES += KG_HAVE_FREETYPE
 }
 

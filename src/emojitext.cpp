@@ -24,6 +24,7 @@
 #include <QDebug>
 
 #ifdef KG_HAVE_FREETYPE
+#include <QLibrary>
 #include <ft2build.h>
 #include FT_FREETYPE_H
 #endif
@@ -55,6 +56,15 @@ static QImage loadEmojiPng(const QString &file)
 }
 
 #ifdef KG_HAVE_FREETYPE
+// FreeType is loaded at runtime so the package does not link against
+// libfreetype.so.6, which the Aurora security profile rejects as an import.
+typedef FT_Error (*FtInitFreeType)(FT_Library *);
+typedef FT_Error (*FtDoneFreeType)(FT_Library);
+typedef FT_Error (*FtNewMemoryFace)(FT_Library, const FT_Byte *, FT_Long, FT_Long, FT_Face *);
+typedef FT_Error (*FtDoneFace)(FT_Face);
+typedef FT_Error (*FtSetPixelSizes)(FT_Face, FT_UInt, FT_UInt);
+typedef FT_Error (*FtLoadGlyph)(FT_Face, FT_UInt, FT_Int32);
+
 // Rasterizes COLR glyphs of the bundled Twemoji Mozilla font through FreeType.
 // Qt 5.6's own FreeType engine predates color glyph support, so emoji are
 // rendered here as images and embedded into the text layout.
@@ -83,8 +93,8 @@ public:
             return it.value();
 
         QImage image;
-        if (FT_Set_Pixel_Sizes(_face, 0, pixelSize) == 0
-                && FT_Load_Glyph(_face, gid, FT_LOAD_COLOR | FT_LOAD_RENDER) == 0) {
+        if (_fnSetPixelSizes(_face, 0, pixelSize) == 0
+                && _fnLoadGlyph(_face, gid, FT_LOAD_COLOR | FT_LOAD_RENDER) == 0) {
             FT_GlyphSlot slot = _face->glyph;
             const FT_Bitmap &bm = slot->bitmap;
             if (bm.pixel_mode == FT_PIXEL_MODE_BGRA && bm.buffer
@@ -135,12 +145,36 @@ public:
 
 private:
     EmojiFont()
-        : _lib(0)
+        : _ftLib(0)
         , _face(0)
         , _ok(false)
+        , _fnInit(0)
+        , _fnDone(0)
+        , _fnNewMemoryFace(0)
+        , _fnDoneFace(0)
+        , _fnSetPixelSizes(0)
+        , _fnLoadGlyph(0)
     {
-        if (FT_Init_FreeType(&_lib) != 0) {
-            _lib = 0;
+        _library.setFileName(QStringLiteral("libfreetype.so.6"));
+        if (!_library.load())
+            _library.setFileName(QStringLiteral("libfreetype.so"));
+        if (!_library.isLoaded()) {
+            qWarning() << "EmojiText: failed to load FreeType";
+            return;
+        }
+        _fnInit = (FtInitFreeType) _library.resolve("FT_Init_FreeType");
+        _fnDone = (FtDoneFreeType) _library.resolve("FT_Done_FreeType");
+        _fnNewMemoryFace = (FtNewMemoryFace) _library.resolve("FT_New_Memory_Face");
+        _fnDoneFace = (FtDoneFace) _library.resolve("FT_Done_Face");
+        _fnSetPixelSizes = (FtSetPixelSizes) _library.resolve("FT_Set_Pixel_Sizes");
+        _fnLoadGlyph = (FtLoadGlyph) _library.resolve("FT_Load_Glyph");
+        if (!_fnInit || !_fnDone || !_fnNewMemoryFace || !_fnDoneFace
+                || !_fnSetPixelSizes || !_fnLoadGlyph) {
+            qWarning() << "EmojiText: FreeType is missing required symbols";
+            return;
+        }
+        if (_fnInit(&_ftLib) != 0) {
+            _ftLib = 0;
             return;
         }
         QFile file(QStringLiteral(":/fonts/TwemojiMozilla.ttf"));
@@ -150,15 +184,15 @@ private:
         }
         _data = file.readAll();
         if (_data.isEmpty()
-                || FT_New_Memory_Face(_lib,
-                                      reinterpret_cast<const FT_Byte *>(_data.constData()),
-                                      _data.size(), 0, &_face) != 0) {
+                || _fnNewMemoryFace(_ftLib,
+                                    reinterpret_cast<const FT_Byte *>(_data.constData()),
+                                    _data.size(), 0, &_face) != 0) {
             _face = 0;
             return;
         }
         if (!FT_HAS_COLOR(_face)) {
             qWarning() << "EmojiText: bundled emoji font has no color glyphs";
-            FT_Done_Face(_face);
+            _fnDoneFace(_face);
             _face = 0;
             return;
         }
@@ -167,16 +201,23 @@ private:
 
     ~EmojiFont()
     {
-        if (_face)
-            FT_Done_Face(_face);
-        if (_lib)
-            FT_Done_FreeType(_lib);
+        if (_face && _fnDoneFace)
+            _fnDoneFace(_face);
+        if (_ftLib && _fnDone)
+            _fnDone(_ftLib);
     }
 
+    QLibrary _library;
     QByteArray _data;
-    FT_Library _lib;
+    FT_Library _ftLib;
     FT_Face _face;
     bool _ok;
+    FtInitFreeType _fnInit;
+    FtDoneFreeType _fnDone;
+    FtNewMemoryFace _fnNewMemoryFace;
+    FtDoneFace _fnDoneFace;
+    FtSetPixelSizes _fnSetPixelSizes;
+    FtLoadGlyph _fnLoadGlyph;
     QMutex _mutex;
     QHash<quint64, QImage> _cache;
 };
