@@ -237,22 +237,27 @@
 <context>
     <name>Drawer</name>
     <message>
-        <location filename="../qml/control/Drawer.qml" line="197"/>
+        <location filename="../qml/control/Drawer.qml" line="201"/>
         <source>no username</source>
         <translation>нет имени пользователя</translation>
     </message>
     <message>
-        <location filename="../qml/control/Drawer.qml" line="229"/>
+        <location filename="../qml/control/Drawer.qml" line="234"/>
+        <source>Profile</source>
+        <translation>Профиль</translation>
+    </message>
+    <message>
+        <location filename="../qml/control/Drawer.qml" line="239"/>
         <source>Settings</source>
         <translation>Настройки</translation>
     </message>
     <message>
-        <location filename="../qml/control/Drawer.qml" line="233"/>
-        <source>Log out</source>
-        <translation>Выйти</translation>
+        <location filename="../qml/control/Drawer.qml" line="244"/>
+        <source>About</source>
+        <translation>О программе</translation>
     </message>
     <message>
-        <location filename="../qml/control/Drawer.qml" line="269"/>
+        <location filename="../qml/control/Drawer.qml" line="280"/>
         <source>Version %1 for %2</source>
         <translation>Версия %1 для %2</translation>
     </message>
@@ -736,6 +741,40 @@ Click to reveal.</source>
     </message>
 </context>
 <context>
+    <name>ProfilePage</name>
+    <message>
+        <location filename="../qml/settings/ProfilePage.qml" line="34"/>
+        <source>Profile</source>
+        <translation>Профиль</translation>
+    </message>
+    <message>
+        <location filename="../qml/settings/ProfilePage.qml" line="101"/>
+        <source>no username</source>
+        <translation>нет имени пользователя</translation>
+    </message>
+    <message>
+        <location filename="../qml/settings/ProfilePage.qml" line="147"/>
+        <location filename="../qml/settings/ProfilePage.qml" line="201"/>
+        <source>Log out</source>
+        <translation>Выйти</translation>
+    </message>
+    <message>
+        <location filename="../qml/settings/ProfilePage.qml" line="156"/>
+        <source>End the session on this device</source>
+        <translation>Завершить сеанс на этом устройстве</translation>
+    </message>
+    <message>
+        <location filename="../qml/settings/ProfilePage.qml" line="184"/>
+        <source>Log out of this account? You will need to enter your phone number and code again.</source>
+        <translation>Выйти из аккаунта? Понадобится заново ввести номер телефона и код.</translation>
+    </message>
+    <message>
+        <location filename="../qml/settings/ProfilePage.qml" line="223"/>
+        <source>Cancel</source>
+        <translation>Отмена</translation>
+    </message>
+</context>
+<context>
     <name>ProxyManager</name>
     <message>
         <location filename="../src/proxymanager.cpp" line="222"/>
@@ -954,16 +993,6 @@ Click to reveal.</source>
         <source>Cache size: %1</source>
         <translation>Размер кэша: %1</translation>
     </message>
-    <message>
-        <location filename="../qml/settings/SettingsPage.qml" line="132"/>
-        <source>About</source>
-        <translation>О программе</translation>
-    </message>
-    <message>
-        <location filename="../qml/settings/SettingsPage.qml" line="140"/>
-        <source>Version %1</source>
-        <translation>Версия %1</translation>
-    </message>
 </context>
 <context>
     <name>TopicPage</name>
@@ -976,83 +1005,83 @@ Click to reveal.</source>
 <context>
     <name>main</name>
     <message>
-        <location filename="../qml/main.qml" line="107"/>
+        <location filename="../qml/main.qml" line="111"/>
         <source>Invalid proxy link.</source>
         <translation>Некорректная ссылка на прокси.</translation>
     </message>
     <message>
-        <location filename="../qml/main.qml" line="191"/>
-        <location filename="../qml/main.qml" line="234"/>
+        <location filename="../qml/main.qml" line="197"/>
+        <location filename="../qml/main.qml" line="240"/>
         <source>You have entered an invalid recovery code.</source>
         <translation>Вы ввели неверный код восстановления.</translation>
     </message>
     <message>
-        <location filename="../qml/main.qml" line="200"/>
+        <location filename="../qml/main.qml" line="206"/>
         <source>Sign up isn&apos;t supported now. Please, use official app for signing up.</source>
         <translation>Регистрация пока не поддерживается. Пожалуйста, используйте официальное приложение для регистрации.</translation>
     </message>
     <message>
-        <location filename="../qml/main.qml" line="216"/>
+        <location filename="../qml/main.qml" line="222"/>
         <source>Invalid phone number. Please try again.</source>
         <translation>Неверный номер телефона. Попробуйте ещё раз.</translation>
     </message>
     <message>
-        <location filename="../qml/main.qml" line="219"/>
+        <location filename="../qml/main.qml" line="225"/>
         <source>Phone is used too many times recently.</source>
         <translation>Номер телефона слишком часто использовался в последнее время.</translation>
     </message>
     <message>
-        <location filename="../qml/main.qml" line="222"/>
+        <location filename="../qml/main.qml" line="228"/>
         <source>You have entered an invalid code.</source>
         <translation>Вы ввели неверный код.</translation>
     </message>
     <message>
-        <location filename="../qml/main.qml" line="225"/>
+        <location filename="../qml/main.qml" line="231"/>
         <source>You have entered an invalid password.</source>
         <translation>Вы ввели неверный пароль.</translation>
     </message>
     <message>
-        <location filename="../qml/main.qml" line="228"/>
+        <location filename="../qml/main.qml" line="234"/>
         <source>No recovery email is configured for this account.</source>
         <translation>Для этого аккаунта не указана почта для восстановления.</translation>
     </message>
     <message>
-        <location filename="../qml/main.qml" line="231"/>
+        <location filename="../qml/main.qml" line="237"/>
         <source>The recovery code has expired. Please request a new one.</source>
         <translation>Срок действия кода восстановления истёк. Запросите новый код.</translation>
     </message>
     <message>
-        <location filename="../qml/main.qml" line="240"/>
+        <location filename="../qml/main.qml" line="246"/>
         <source>RPC error occured: %1 (%2)</source>
         <translation>Ошибка RPC: %1 (%2)</translation>
     </message>
     <message>
-        <location filename="../qml/main.qml" line="247"/>
+        <location filename="../qml/main.qml" line="253"/>
         <source>Socket error occured: %1 (%2)</source>
         <translation>Ошибка соединения: %1 (%2)</translation>
     </message>
     <message>
-        <location filename="../qml/main.qml" line="249"/>
+        <location filename="../qml/main.qml" line="255"/>
         <source>Reconnecting...</source>
         <translation>Переподключение...</translation>
     </message>
     <message>
-        <location filename="../qml/main.qml" line="255"/>
+        <location filename="../qml/main.qml" line="261"/>
         <source>Proxy connection failed: %1</source>
         <translation>Не удалось подключиться к прокси: %1</translation>
     </message>
     <message>
-        <location filename="../qml/main.qml" line="99"/>
+        <location filename="../qml/main.qml" line="103"/>
         <source>Cache cleared.</source>
         <translation>Кэш очищен.</translation>
     </message>
     <message>
-        <location filename="../qml/main.qml" line="237"/>
+        <location filename="../qml/main.qml" line="243"/>
         <source>Too many requests. Please wait %1 seconds.</source>
         <translation>Слишком много запросов. Подождите %1 сек.</translation>
     </message>
     <message>
-        <location filename="../qml/main.qml" line="262"/>
+        <location filename="../qml/main.qml" line="268"/>
         <source>Connection error. Please try again.</source>
         <translation>Ошибка соединения. Попробуйте ещё раз.</translation>
     </message>

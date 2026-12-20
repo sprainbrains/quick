@@ -239,6 +239,12 @@ Item {
         anchors.bottom: parent.bottom
     }
 
+    property string userAvatar: drawer.peerAvatar
+    property string userName: drawer.peerName
+    property string userUsername: drawer.peerUsername
+    property string userThumbnailText: drawer.peerThumbnailText
+    property color userThumbnailColor: drawer.peerThumbnailColor
+
     ImageViewer {
         id: imageViewer
         anchors.fill: parent

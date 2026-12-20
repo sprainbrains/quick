@@ -377,6 +377,8 @@ Item {
             mainScreen.state = "MENU";
             return;
         }
+        if (proxyPage.visible || profilePage.visible || aboutPage.visible || dataPage.visible || settingsPage.visible)
+            return;
         if (currentState == "MENU") {
             currentState = "BACK";
             drawer.opened = true;

@@ -37,6 +37,9 @@
         <file>img/send_accent.png</file>
         <file>img/close.png</file>
         <file>img/exit-to-app.png</file>
+        <file>img/menu_about.png</file>
+        <file>img/menu_profile.png</file>
+        <file>img/menu_settings.png</file>
         <file>img/refresh.png</file>
         <file>kutegramquick_big.png</file>
         <file>img/close-circle-outline_inner.png</file>
@@ -96,6 +99,7 @@
         <file>qml/settings/SettingsPage.qml</file>
         <file>qml/settings/DataPage.qml</file>
         <file>qml/settings/AboutPage.qml</file>
+        <file>qml/settings/ProfilePage.qml</file>
         <file>fonts/TwemojiMozilla.ttf</file>
         <file>kutegramquick_small.png</file>
         <file>kutegramquick_pigler.png</file>

@@ -131,6 +131,10 @@ Item {
 
                         MouseArea {
                             anchors.fill: parent
+                            onClicked: {
+                                drawerRoot.closeDrawer();
+                                root.openProfile();
+                            }
                         }
 
                         Rectangle {
@@ -225,12 +229,19 @@ Item {
                         model: ListModel {
                             Component.onCompleted: {
                                 append({
-                                    icon: "../../img/menu.png",
+                                    action: "profile",
+                                    icon: "../../img/menu_profile.png",
+                                    name: qsTr("Profile")
+                                });
+                                append({
+                                    action: "settings",
+                                    icon: "../../img/menu_settings.png",
                                     name: qsTr("Settings")
                                 });
                                 append({
-                                    icon: "../../img/exit-to-app.png",
-                                    name: qsTr("Log out")
+                                    action: "about",
+                                    icon: "../../img/menu_about.png",
+                                    name: qsTr("About")
                                 });
                             }
 //                            ListElement {

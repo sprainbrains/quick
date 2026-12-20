@@ -25,12 +25,15 @@ Item {
     MouseArea {
         anchors.fill: parent
         onClicked: {
-            switch (index) {
-            case 0:
+            switch (action) {
+            case "profile":
+                root.openProfile();
+                break;
+            case "settings":
                 root.openSettings();
                 break;
-            case 1:
-                telegramClient.resetSession();
+            case "about":
+                root.openAboutPage();
                 break;
             }
 

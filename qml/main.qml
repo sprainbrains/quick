@@ -90,6 +90,10 @@ Item {
         aboutPage.openPage();
     }
 
+    function openProfile() {
+        profilePage.openPage();
+    }
+
     function clearAllCaches() {
         globalAvatarDownloader.clearCache();
         mainScreen.clearCache();
@@ -132,6 +136,8 @@ Item {
                 // TODO: timer!
                 telegramClient.start();
             }
+
+            profilePage.closePage();
         }
 
         onAuthSentCodeResponse: {
@@ -347,6 +353,13 @@ Item {
         z: 20
     }
 
+    ProfilePage {
+        id: profilePage
+        anchors.fill: parent
+        anchors.bottomMargin: root.keyboardVisible ? root.keyboardHeight : 0
+        z: 20
+    }
+
     Spinner {
         id: startupSpinner
         anchors.centerIn: parent
@@ -366,6 +379,8 @@ Item {
         if (event.key == Qt.Key_Context1 || event.key == Qt.Key_Escape) {
             if (proxyPage.visible)
                 proxyPage.goBack();
+            else if (profilePage.visible)
+                profilePage.closePage();
             else if (aboutPage.visible)
                 aboutPage.closePage();
             else if (dataPage.visible)
