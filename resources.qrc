@@ -95,6 +95,7 @@
         <file>qml/proxy/ProxyPage.qml</file>
         <file>qml/settings/SettingsPage.qml</file>
         <file>qml/settings/DataPage.qml</file>
+        <file>qml/settings/AboutPage.qml</file>
         <file>fonts/TwemojiMozilla.ttf</file>
         <file>kutegramquick_small.png</file>
         <file>kutegramquick_pigler.png</file>

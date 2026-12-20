@@ -86,6 +86,10 @@ Item {
         dataPage.openPage();
     }
 
+    function openAboutPage() {
+        aboutPage.openPage();
+    }
+
     function clearAllCaches() {
         globalAvatarDownloader.clearCache();
         mainScreen.clearCache();
@@ -336,6 +340,13 @@ Item {
         onClearRequested: root.clearAllCaches()
     }
 
+    AboutPage {
+        id: aboutPage
+        anchors.fill: parent
+        anchors.bottomMargin: root.keyboardVisible ? root.keyboardHeight : 0
+        z: 20
+    }
+
     Spinner {
         id: startupSpinner
         anchors.centerIn: parent
@@ -355,6 +366,10 @@ Item {
         if (event.key == Qt.Key_Context1 || event.key == Qt.Key_Escape) {
             if (proxyPage.visible)
                 proxyPage.goBack();
+            else if (aboutPage.visible)
+                aboutPage.closePage();
+            else if (dataPage.visible)
+                dataPage.closePage();
             else if (settingsPage.visible)
                 settingsPage.closePage();
             else
