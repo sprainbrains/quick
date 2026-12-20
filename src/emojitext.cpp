@@ -18,19 +18,25 @@
 #include <QFile>
 #include <QSGSimpleTextureNode>
 #include <QQuickWindow>
+#include <QMutex>
+#include <QMutexLocker>
 #include <QtMath>
 #include <QDebug>
 
+#ifdef KG_HAVE_FREETYPE
+#include <ft2build.h>
+#include FT_FREETYPE_H
+#endif
+
 // Emoji asset lookup: canonical sequence (hex codepoints joined with '-', FE0F
-// stripped) -> Twemoji PNG file name. Built once and never mutated.
-static const QHash<QString, QString> &assetLookup()
+// stripped) -> index in kEmojiAssets. Built once and never mutated.
+static const QHash<QString, int> &assetLookup()
 {
-    static QHash<QString, QString> lookup;
+    static QHash<QString, int> lookup;
     if (lookup.isEmpty()) {
         lookup.reserve(kEmojiAssetCount);
-        QString prefix;
         for (int i = 0; i < kEmojiAssetCount; ++i)
-            lookup.insert(QLatin1String(kEmojiAssets[i].canonical), QLatin1String(kEmojiAssets[i].file));
+            lookup.insert(QLatin1String(kEmojiAssets[i].canonical), i);
     }
     return lookup;
 }
@@ -48,38 +54,177 @@ static QImage loadEmojiPng(const QString &file)
     return img;
 }
 
+#ifdef KG_HAVE_FREETYPE
+// Rasterizes COLR glyphs of the bundled Twemoji Mozilla font through FreeType.
+// Qt 5.6's own FreeType engine predates color glyph support, so emoji are
+// rendered here as images and embedded into the text layout.
+class EmojiFont
+{
+public:
+    static EmojiFont *instance()
+    {
+        static EmojiFont *inst = 0;
+        if (!inst)
+            inst = new EmojiFont;
+        return inst;
+    }
+
+    // pixelSize is the em box height in device pixels; returns a
+    // pixelSize x pixelSize premultiplied ARGB image with the glyph aligned to
+    // the font baseline.
+    QImage render(unsigned short gid, int pixelSize)
+    {
+        if (!_ok || gid == 0 || pixelSize <= 0)
+            return QImage();
+        const quint64 key = (quint64(gid) << 32) | quint32(pixelSize);
+        QMutexLocker locker(&_mutex);
+        QHash<quint64, QImage>::const_iterator it = _cache.constFind(key);
+        if (it != _cache.constEnd())
+            return it.value();
+
+        QImage image;
+        if (FT_Set_Pixel_Sizes(_face, 0, pixelSize) == 0
+                && FT_Load_Glyph(_face, gid, FT_LOAD_COLOR | FT_LOAD_RENDER) == 0) {
+            FT_GlyphSlot slot = _face->glyph;
+            const FT_Bitmap &bm = slot->bitmap;
+            if (bm.pixel_mode == FT_PIXEL_MODE_BGRA && bm.buffer
+                    && bm.width > 0 && bm.rows > 0) {
+                QImage glyph(int(bm.width), int(bm.rows),
+                             QImage::Format_ARGB32_Premultiplied);
+                for (unsigned y = 0; y < bm.rows; ++y) {
+                    const unsigned char *src = bm.buffer + y * bm.pitch;
+                    QRgb *dst = reinterpret_cast<QRgb *>(glyph.scanLine(int(y)));
+                    for (unsigned x = 0; x < bm.width; ++x) {
+                        const unsigned char *px = src + x * 4;
+                        dst[x] = qRgba(px[2], px[1], px[0], px[3]);
+                    }
+                }
+                image = QImage(pixelSize, pixelSize,
+                               QImage::Format_ARGB32_Premultiplied);
+                image.fill(Qt::transparent);
+                QPainter painter(&image);
+                painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
+                const int baseline = qRound(qreal(_face->ascender) * pixelSize
+                                            / _face->units_per_EM);
+                const int left = slot->bitmap_left;
+                const int top = baseline - slot->bitmap_top;
+                if (left >= 0 && top >= 0
+                        && left + int(bm.width) <= pixelSize
+                        && top + int(bm.rows) <= pixelSize) {
+                    painter.drawImage(left, top, glyph);
+                } else {
+                    // Family/ZWJ glyphs can exceed the em box by a pixel or
+                    // two, and some glyphs have negative bearings; fit them
+                    // inside the square cell preserving aspect ratio.
+                    const qreal scale = qMin(qreal(pixelSize) / bm.width,
+                                             qreal(pixelSize) / bm.rows);
+                    const int w = qMax(1, qMin(pixelSize, qRound(bm.width * scale)));
+                    const int h = qMax(1, qMin(pixelSize, qRound(bm.rows * scale)));
+                    const int x = qBound(0, qRound(left * scale), pixelSize - w);
+                    const int y = qBound(0, qRound(top * scale), pixelSize - h);
+                    painter.drawImage(QRectF(x, y, w, h), glyph);
+                }
+                painter.end();
+            }
+        }
+        if (_cache.size() >= 4096)
+            _cache.clear();
+        _cache.insert(key, image);
+        return image;
+    }
+
+private:
+    EmojiFont()
+        : _lib(0)
+        , _face(0)
+        , _ok(false)
+    {
+        if (FT_Init_FreeType(&_lib) != 0) {
+            _lib = 0;
+            return;
+        }
+        QFile file(QStringLiteral(":/fonts/TwemojiMozilla.ttf"));
+        if (!file.open(QIODevice::ReadOnly)) {
+            qWarning() << "EmojiText: failed to open bundled emoji font";
+            return;
+        }
+        _data = file.readAll();
+        if (_data.isEmpty()
+                || FT_New_Memory_Face(_lib,
+                                      reinterpret_cast<const FT_Byte *>(_data.constData()),
+                                      _data.size(), 0, &_face) != 0) {
+            _face = 0;
+            return;
+        }
+        if (!FT_HAS_COLOR(_face)) {
+            qWarning() << "EmojiText: bundled emoji font has no color glyphs";
+            FT_Done_Face(_face);
+            _face = 0;
+            return;
+        }
+        _ok = true;
+    }
+
+    ~EmojiFont()
+    {
+        if (_face)
+            FT_Done_Face(_face);
+        if (_lib)
+            FT_Done_FreeType(_lib);
+    }
+
+    QByteArray _data;
+    FT_Library _lib;
+    FT_Face _face;
+    bool _ok;
+    QMutex _mutex;
+    QHash<quint64, QImage> _cache;
+};
+#endif // KG_HAVE_FREETYPE
+
 bool EmojiText::isEmojiCandidate(uint cp)
 {
-    return cp >= 0x2000 || cp == 0x00a9 || cp == 0x00ae || cp == 0x2122;
+    return cp >= 0x2000 || cp == 0x00a9 || cp == 0x00ae || cp == 0x2122
+            || (cp >= 0x0030 && cp <= 0x0039) || cp == 0x0023 || cp == 0x002a;
 }
 
-bool EmojiText::lookupAsset(const QString &canonical, QString *file)
+int EmojiText::lookupAsset(const QString &canonical)
 {
-    const QHash<QString, QString> &lookup = assetLookup();
-    QHash<QString, QString>::const_iterator it = lookup.constFind(canonical);
+    const QHash<QString, int> &lookup = assetLookup();
+    QHash<QString, int>::const_iterator it = lookup.constFind(canonical);
     if (it == lookup.constEnd())
-        return false;
-    if (file)
-        *file = it.value();
-    return true;
+        return -1;
+    return it.value();
 }
 
-QImage EmojiText::emojiImage(const QString &file)
+QImage EmojiText::emojiImage(int asset, int pixelSize)
 {
-    return loadEmojiPng(file);
+    if (asset < 0 || asset >= kEmojiAssetCount || pixelSize <= 0)
+        return QImage();
+    const EmojiAsset &entry = kEmojiAssets[asset];
+#ifdef KG_HAVE_FREETYPE
+    if (entry.fontGid) {
+        const QImage img = EmojiFont::instance()->render(entry.fontGid, pixelSize);
+        if (!img.isNull())
+            return img;
+    }
+#endif
+    if (entry.fallback && entry.fallback[0])
+        return loadEmojiPng(QLatin1String(entry.fallback));
+    return QImage();
 }
 
-// Returns the Twemoji asset file for an emoji starting at text[pos], or an
-// empty string. Matches the longest known sequence at that position.
-QString EmojiText::canonicalCode(const QString &text, int pos, int *length)
+// Returns the index in kEmojiAssets of the emoji starting at text[pos], or -1.
+// Matches the longest known sequence at that position.
+int EmojiText::canonicalAsset(const QString &text, int pos, int *length)
 {
     *length = 0;
     if (pos < 0 || pos >= text.size())
-        return QString();
+        return -1;
     const QVector<uint> ucs4 = text.mid(pos, 48).toUcs4();
     const int maxCps = qMin(ucs4.size(), 10);
     QStringList parts;
-    QString bestFile;
+    int bestAsset = -1;
     int bestUtf16 = 0;
     int utf16 = 0;
     for (int i = 0; i < maxCps; ++i) {
@@ -101,16 +246,16 @@ QString EmojiText::canonicalCode(const QString &text, int pos, int *length)
             parts << QString::number(cp, 16);
         if (parts.isEmpty())
             continue;
-        QString file;
-        if (lookupAsset(parts.join(QLatin1Char('-')), &file)) {
-            bestFile = file;
+        const int asset = lookupAsset(parts.join(QLatin1Char('-')));
+        if (asset >= 0) {
+            bestAsset = asset;
             bestUtf16 = utf16;
         }
     }
-    if (bestUtf16 == 0)
-        return QString();
+    if (bestAsset < 0)
+        return -1;
     *length = bestUtf16;
-    return bestFile;
+    return bestAsset;
 }
 
 EmojiText::EmojiText(QQuickItem *parent)
@@ -247,17 +392,32 @@ void EmojiText::configureDocument(QTextDocument &doc, const QFont &font, int wra
     doc.setDefaultTextOption(opt);
 }
 
-void EmojiText::addImageResources(QTextDocument &doc, const QString &html)
+void EmojiText::addImageResources(QTextDocument &doc, const QString &html, qreal dpr)
 {
     int pos = 0;
     while ((pos = html.indexOf(QLatin1String("emojitw://"), pos)) >= 0) {
+        if (pos == 0 || html.at(pos - 1) != QLatin1Char('"')) {
+            pos += 10;
+            continue;
+        }
         int end = pos + 10;
         while (end < html.size() && html.at(end) != QLatin1Char('"'))
             ++end;
-        const QString file = html.mid(pos + 10, end - pos - 10);
-        const QImage img = emojiImage(file);
-        if (!img.isNull())
-            doc.addResource(QTextDocument::ImageResource, QUrl(QStringLiteral("emojitw://") + file), img);
+        const QString token = html.mid(pos + 10, end - pos - 10);
+        const int slash = token.indexOf(QLatin1Char('/'));
+        bool ok = false;
+        const int asset = token.left(slash).toInt(&ok);
+        if (ok && slash > 0) {
+            const int logicalSize = token.mid(slash + 1).toInt(&ok);
+            if (ok && logicalSize > 0) {
+                const int pixelSize = qMax(1, qRound(logicalSize * dpr));
+                const QImage img = emojiImage(asset, pixelSize);
+                if (!img.isNull()) {
+                    doc.addResource(QTextDocument::ImageResource,
+                                    QUrl(QStringLiteral("emojitw://") + token), img);
+                }
+            }
+        }
         pos = end;
     }
 }
@@ -293,16 +453,16 @@ QString EmojiText::richHtml(const QString &text, bool *hasEmoji) const
         const uint cp = text.mid(i, 4).toUcs4().value(0, 0);
         if (isEmojiCandidate(cp)) {
             int len = 0;
-            const QString file = canonicalCode(text, i, &len);
-            if (!file.isEmpty() && len > 0) {
+            const int asset = canonicalAsset(text, i, &len);
+            if (asset >= 0 && len > 0) {
                 QString segment = text.mid(lastEmit, i - lastEmit);
                 if (!rich) {
                     segment.replace(QLatin1Char('\n'), QLatin1String("<br />"));
                     segment = segment.toHtmlEscaped();
                 }
                 out += segment;
-                out += QStringLiteral("<img src=\"emojitw://%1\" width=\"%2\" height=\"%2\" />")
-                        .arg(file).arg(emojiSize);
+                out += QStringLiteral("<img src=\"emojitw://%1/%2\" width=\"%2\" height=\"%2\" style=\"vertical-align: middle\" />")
+                        .arg(asset).arg(emojiSize);
                 *hasEmoji = true;
                 i += len;
                 lastEmit = i;
@@ -344,8 +504,8 @@ void EmojiText::updateImplicitSize()
             const uint cp = _text.mid(i, 4).toUcs4().value(0, 0);
             if (isEmojiCandidate(cp)) {
                 int len = 0;
-                const QString file = canonicalCode(_text, i, &len);
-                if (!file.isEmpty() && len > 0) {
+                const int asset = canonicalAsset(_text, i, &len);
+                if (asset >= 0 && len > 0) {
                     w += emojiW;
                     i += len;
                     continue;
@@ -402,7 +562,6 @@ QString EmojiText::anchorAt(const QPointF &pos) const
     configureDocument(doc, _font, _wrapMode, _hAlign);
     doc.setHtml(html);
     doc.setTextWidth(width() > 0 ? width() : doc.idealWidth());
-    addImageResources(doc, html);
     const qreal docH = doc.size().height();
     qreal dy = 0;
     if (_vAlign & AlignVCenter)
@@ -530,7 +689,7 @@ QImage EmojiText::renderImage(const QSize &size, qreal dpr) const
     QTextDocument doc;
     configureDocument(doc, _font, _wrapMode, _hAlign);
     doc.setHtml(html);
-    addImageResources(doc, html);
+    addImageResources(doc, html, dpr);
 
     const qreal availW = size.width();
     if (_wrapMode != NoWrap) {
@@ -562,7 +721,7 @@ QImage EmojiText::renderImage(const QSize &size, qreal dpr) const
             bool dummy = false;
             const QString elidedHtml = richHtml(_text.left(cut) + ellipsis, &dummy);
             doc.setHtml(elidedHtml);
-            addImageResources(doc, elidedHtml);
+            addImageResources(doc, elidedHtml, dpr);
         }
         doc.setTextWidth(doc.idealWidth());
     }

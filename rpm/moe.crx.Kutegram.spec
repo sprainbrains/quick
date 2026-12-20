@@ -3,7 +3,7 @@ Summary:    Telegram client for Aurora OS
 Version:    1.5.0
 Release:    1
 Group:      Qt/Qt
-License:    GPL-3.0-or-later AND OFL-1.1 AND MIT AND CC-BY-4.0
+License:    GPL-3.0-or-later AND Apache-2.0 AND CC-BY-4.0
 URL:        https://github.com/kutegram/quick
 Source0:    %{name}-%{version}.tar.bz2
 
@@ -14,6 +14,7 @@ BuildRequires:  pkgconfig(Qt5Quick)
 BuildRequires:  pkgconfig(Qt5Network)
 BuildRequires:  pkgconfig(Qt5Xml)
 BuildRequires:  pkgconfig(Qt5Sql)
+BuildRequires:  pkgconfig(freetype2)
 
 %description
 Kutegram Quick is an unofficial Telegram client written with Qt Quick and C++,

@@ -13,8 +13,9 @@ class QTextDocument;
 class QSGTexture;
 
 // Drop-in replacement for QML Text that renders Unicode emoji as color
-// Twemoji images (bundled PNG assets) and normal text via QPainter / QTextDocument.
-// Text without emoji and rich formatting takes a fast single-line QPainter path.
+// Twemoji glyphs (COLR/CPAL font rasterized through FreeType) and normal text
+// via QPainter / QTextDocument. Text without emoji and rich formatting takes
+// a fast single-line QPainter path.
 class EmojiText : public QQuickItem
 {
     Q_OBJECT
@@ -116,12 +117,12 @@ private:
     void markDirty();
     void updateImplicitSize();
     QString richHtml(const QString &text, bool *hasEmoji) const;
-    static QString canonicalCode(const QString &text, int pos, int *length);
-    static bool lookupAsset(const QString &canonical, QString *file);
-    static QImage emojiImage(const QString &file);
+    static int canonicalAsset(const QString &text, int pos, int *length);
+    static int lookupAsset(const QString &canonical);
+    static QImage emojiImage(int asset, int pixelSize);
     static bool isRichText(const QString &text);
     static bool isEmojiCandidate(uint cp);
-    static void addImageResources(QTextDocument &doc, const QString &html);
+    static void addImageResources(QTextDocument &doc, const QString &html, qreal dpr);
     static void configureDocument(QTextDocument &doc, const QFont &font, int wrapMode, int hAlign);
     QImage renderImage(const QSize &size, qreal dpr) const;
     QString anchorAt(const QPointF &pos) const;

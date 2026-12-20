@@ -14,7 +14,6 @@
 #include "qmlapplicationviewer.h"
 #include "emojitext.h"
 
-#include <QFontDatabase>
 #include <QTextCodec>
 #include <QFont>
 #include <QFontMetrics>
@@ -109,14 +108,6 @@ KG_MAIN_EXPORT int main(int argc, char *argv[])
     KG_APPLICATION::setOrganizationName("Kutegram");
     KG_APPLICATION::setOrganizationDomain("kg.crx.moe");
 #endif
-
-    // Bundle an emoji font so emoji in chat titles, topics and user names
-    // render on systems without a color emoji font installed.
-    {
-        const int emojiFontId = QFontDatabase::addApplicationFont(QStringLiteral(":/fonts/NotoEmoji.ttf"));
-        if (emojiFontId < 0)
-            qWarning() << "Failed to load bundled emoji font";
-    }
 
     QTextCodec *codec = QTextCodec::codecForName("UTF-8");
 #if QT_VERSION < 0x050000

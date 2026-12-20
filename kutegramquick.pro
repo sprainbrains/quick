@@ -99,6 +99,12 @@ symbian {
 
 INCLUDEPATH += src
 
+unix:!macx {
+    CONFIG += link_pkgconfig
+    PKGCONFIG += freetype2
+    DEFINES += KG_HAVE_FREETYPE
+}
+
 SOURCES +=  \
     src/main.cpp \
     src/crashhandler.cpp \
@@ -161,7 +167,7 @@ equals(kg_aurora, true) {
     qmlfiles.files = qml
     qmlfiles.path = /usr/share/$${TARGET}
 
-    emojilicense.files = fonts/OFL.txt emoji/LICENSE-MIT.txt emoji/LICENSE-CC-BY-4.0.txt
+    emojilicense.files = fonts/LICENSE-TwemojiMozilla.md fonts/LICENSE-Apache-2.0.txt emoji/LICENSE-CC-BY-4.0.txt
     emojilicense.path = /usr/share/$${TARGET}
     INSTALLS += emojilicense
 
