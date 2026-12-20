@@ -18,6 +18,9 @@
 #include <QFile>
 #include <QSGSimpleTextureNode>
 #include <QQuickWindow>
+#include <QQmlComponent>
+#include <QQmlEngine>
+#include <QQmlContext>
 #include <QMutex>
 #include <QMutexLocker>
 #include <QtMath>
@@ -312,6 +315,9 @@ EmojiText::EmojiText(QQuickItem *parent)
     , _lineHeight(1.0)
     , _activeLink()
     , _dirty(1)
+    , _nativeText(0)
+    , _needsEmojiRaster(false)
+    , _nativeCreationPending(false)
 {
     setFlag(QQuickItem::ItemHasContents, true);
     setAcceptedMouseButtons(Qt::NoButton);
@@ -323,9 +329,145 @@ void EmojiText::markDirty()
     update();
 }
 
+bool EmojiText::containsEmoji(const QString &text)
+{
+    int i = 0;
+    while (i < text.size()) {
+        const uint cp = text.mid(i, 4).toUcs4().value(0, 0);
+        if (isEmojiCandidate(cp)) {
+            int len = 0;
+            if (canonicalAsset(text, i, &len) >= 0 && len > 0)
+                return true;
+        }
+        i += (cp >= 0x10000) ? 2 : 1;
+    }
+    return false;
+}
+
+void EmojiText::applyToNativeText()
+{
+    if (!_nativeText)
+        return;
+    _nativeText->setProperty("font", _font);
+    _nativeText->setProperty("color", _color);
+    _nativeText->setProperty("elide", _elide);
+    _nativeText->setProperty("wrapMode", _wrapMode);
+    _nativeText->setProperty("horizontalAlignment", _hAlign);
+    _nativeText->setProperty("verticalAlignment", _vAlign);
+    _nativeText->setProperty("lineHeightMode", _lineHeightMode);
+    _nativeText->setProperty("lineHeight", _lineHeight);
+    _nativeText->setX(0);
+    _nativeText->setY(0);
+}
+
+void EmojiText::updateNativeGeometry()
+{
+    if (!_nativeText || _needsEmojiRaster)
+        return;
+    // Mirror the size of this item onto the native child only when the QML
+    // code constrained it; otherwise let the native Text size itself and
+    // adopt its implicit size below.
+    if (widthValid())
+        _nativeText->setProperty("width", width());
+    if (heightValid())
+        _nativeText->setProperty("height", height());
+}
+
+static QQmlComponent *nativeTextComponent(QQmlEngine *engine)
+{
+    static QHash<QQmlEngine *, QQmlComponent *> cache;
+    QHash<QQmlEngine *, QQmlComponent *>::const_iterator it = cache.constFind(engine);
+    if (it != cache.constEnd())
+        return it.value();
+    QQmlComponent *component = new QQmlComponent(engine);
+    component->setData("import QtQuick 2.0\nText { }", QUrl());
+    cache.insert(engine, component);
+    return component;
+}
+
+void EmojiText::ensureNativeText()
+{
+    if (_nativeText)
+        return;
+    QQmlEngine *engine = qmlEngine(this);
+    if (!engine || !qmlContext(this))
+        return;
+    // Creating a QML object re-enters the engine; do it after the current QML
+    // instantiation completes. The component is tiny and already compiled.
+    QQmlComponent *component = nativeTextComponent(engine);
+    QObject *obj = component->create(qmlContext(this));
+    _nativeText = qobject_cast<QQuickItem *>(obj);
+    if (!_nativeText)
+        return;
+    _nativeText->setParentItem(this);
+    _nativeText->setVisible(false);
+    QObject::connect(_nativeText, SIGNAL(linkActivated(QString)),
+                     this, SIGNAL(linkActivated(QString)));
+    QObject::connect(_nativeText, SIGNAL(implicitWidthChanged()),
+                     this, SLOT(onNativeImplicitSizeChanged()));
+    QObject::connect(_nativeText, SIGNAL(implicitHeightChanged()),
+                     this, SLOT(onNativeImplicitSizeChanged()));
+}
+
+void EmojiText::syncNativeText()
+{
+    if (!_needsEmojiRaster) {
+        if (!_nativeText) {
+            // Defer native Text creation to the next event loop turn so we
+            // never create objects while the QML engine is still loading the
+            // surrounding document.
+            if (!_nativeCreationPending) {
+                _nativeCreationPending = true;
+                QMetaObject::invokeMethod(this, "createNativeText", Qt::QueuedConnection);
+            }
+            return;
+        }
+        _nativeText->setVisible(true);
+        applyToNativeText();
+        _nativeText->setProperty("textFormat",
+                                 isRichText(_text) ? 2 : 0); // RichText : PlainText
+        _nativeText->setProperty("text", _text);
+        updateNativeGeometry();
+        onNativeImplicitSizeChanged();
+    } else if (_nativeText) {
+        _nativeText->setVisible(false);
+    }
+}
+
+void EmojiText::createNativeText()
+{
+    _nativeCreationPending = false;
+    if (_needsEmojiRaster || !isComponentComplete())
+        return;
+    ensureNativeText();
+    if (!_nativeText)
+        return;
+    _nativeText->setVisible(true);
+    applyToNativeText();
+    _nativeText->setProperty("textFormat",
+                             isRichText(_text) ? 2 : 0);
+    _nativeText->setProperty("text", _text);
+    updateNativeGeometry();
+    onNativeImplicitSizeChanged();
+}
+
+void EmojiText::onNativeImplicitSizeChanged()
+{
+    if (!_nativeText || _needsEmojiRaster || !isComponentComplete())
+        return;
+    updateImplicitSize();
+}
+
 void EmojiText::componentComplete()
 {
     QQuickItem::componentComplete();
+    _needsEmojiRaster = containsEmoji(_text);
+    if (_needsEmojiRaster) {
+        const bool hasLinks = _text.contains(QLatin1String("<a "), Qt::CaseInsensitive)
+                || _text.contains(QLatin1String("href"), Qt::CaseInsensitive);
+        setAcceptedMouseButtons(hasLinks ? Qt::LeftButton : Qt::NoButton);
+    }
+    syncNativeText();
     updateImplicitSize();
     markDirty();
 }
@@ -335,9 +477,15 @@ void EmojiText::setText(const QString &text)
     if (_text == text)
         return;
     _text = text;
+    _needsEmojiRaster = containsEmoji(_text);
+    if (!isComponentComplete()) {
+        emit textChanged();
+        return;
+    }
     const bool hasLinks = text.contains(QLatin1String("<a "), Qt::CaseInsensitive)
             || text.contains(QLatin1String("href"), Qt::CaseInsensitive);
-    setAcceptedMouseButtons(hasLinks ? Qt::LeftButton : Qt::NoButton);
+    setAcceptedMouseButtons(_needsEmojiRaster && hasLinks ? Qt::LeftButton : Qt::NoButton);
+    syncNativeText();
     updateImplicitSize();
     markDirty();
     emit textChanged();
@@ -348,6 +496,8 @@ void EmojiText::setColor(const QColor &color)
     if (_color == color)
         return;
     _color = color;
+    if (_nativeText)
+        _nativeText->setProperty("color", color);
     markDirty();
     emit colorChanged();
 }
@@ -357,6 +507,8 @@ void EmojiText::setFont(const QFont &font)
     if (_font == font)
         return;
     _font = font;
+    if (_nativeText)
+        _nativeText->setProperty("font", font);
     updateImplicitSize();
     markDirty();
     emit fontChanged();
@@ -367,6 +519,8 @@ void EmojiText::setElide(int elide)
     if (_elide == elide)
         return;
     _elide = elide;
+    if (_nativeText)
+        _nativeText->setProperty("elide", elide);
     markDirty();
     emit elideChanged();
 }
@@ -376,6 +530,8 @@ void EmojiText::setWrapMode(int wrapMode)
     if (_wrapMode == wrapMode)
         return;
     _wrapMode = wrapMode;
+    if (_nativeText)
+        _nativeText->setProperty("wrapMode", wrapMode);
     updateImplicitSize();
     markDirty();
     emit wrapModeChanged();
@@ -386,6 +542,8 @@ void EmojiText::setHorizontalAlignment(int align)
     if (_hAlign == align)
         return;
     _hAlign = align;
+    if (_nativeText)
+        _nativeText->setProperty("horizontalAlignment", align);
     markDirty();
     emit horizontalAlignmentChanged();
 }
@@ -395,6 +553,8 @@ void EmojiText::setVerticalAlignment(int align)
     if (_vAlign == align)
         return;
     _vAlign = align;
+    if (_nativeText)
+        _nativeText->setProperty("verticalAlignment", align);
     markDirty();
     emit verticalAlignmentChanged();
 }
@@ -404,6 +564,8 @@ void EmojiText::setLineHeightMode(int mode)
     if (_lineHeightMode == mode)
         return;
     _lineHeightMode = mode;
+    if (_nativeText)
+        _nativeText->setProperty("lineHeightMode", mode);
     markDirty();
     emit lineHeightModeChanged();
 }
@@ -413,6 +575,8 @@ void EmojiText::setLineHeight(qreal lineHeight)
     if (qFuzzyCompare(_lineHeight, lineHeight))
         return;
     _lineHeight = lineHeight;
+    if (_nativeText)
+        _nativeText->setProperty("lineHeight", lineHeight);
     markDirty();
     emit lineHeightChanged();
 }
@@ -530,6 +694,15 @@ void EmojiText::updateImplicitSize()
 {
     if (!isComponentComplete())
         return;
+    if (!_needsEmojiRaster && _nativeText) {
+        const qreal w = _nativeText->property("implicitWidth").toReal();
+        const qreal h = _nativeText->property("implicitHeight").toReal();
+        if (!qFuzzyCompare(implicitWidth(), w))
+            setImplicitWidth(w);
+        if (!qFuzzyCompare(implicitHeight(), h))
+            setImplicitHeight(h);
+        return;
+    }
     const QFontMetricsF fm(_font);
     if (_text.isEmpty()) {
         setImplicitWidth(0);
@@ -576,6 +749,10 @@ void EmojiText::geometryChanged(const QRectF &newGeometry, const QRectF &oldGeom
 {
     QQuickItem::geometryChanged(newGeometry, oldGeometry);
     if (newGeometry.size() != oldGeometry.size()) {
+        if (!_needsEmojiRaster && _nativeText) {
+            updateNativeGeometry();
+            return;
+        }
         if (width() > 0) {
             if (_wrapMode != NoWrap || isRichText(_text) || _text.contains(QLatin1Char('\n'))) {
                 bool hasEmoji = false;
@@ -788,7 +965,7 @@ QImage EmojiText::renderImage(const QSize &size, qreal dpr) const
 QSGNode *EmojiText::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *data)
 {
     Q_UNUSED(data);
-    if (width() <= 0 || height() <= 0) {
+    if (!_needsEmojiRaster || width() <= 0 || height() <= 0) {
         delete oldNode;
         return 0;
     }
