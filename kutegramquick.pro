@@ -161,7 +161,7 @@ equals(kg_aurora, true) {
     qmlfiles.files = qml
     qmlfiles.path = /usr/share/$${TARGET}
 
-    emojilicense.files = fonts/OFL.txt
+    emojilicense.files = fonts/OFL.txt emoji/LICENSE-MIT.txt emoji/LICENSE-CC-BY-4.0.txt
     emojilicense.path = /usr/share/$${TARGET}
     INSTALLS += emojilicense
 
