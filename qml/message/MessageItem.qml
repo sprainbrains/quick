@@ -1,4 +1,5 @@
 import QtQuick 2.0
+import Kutegram 1.0
 
 Item {
     property alias currentState: messageRoot.state
@@ -74,7 +75,7 @@ Item {
         color: thumbnailColor
         radius: width / 2
 
-        Text {
+        EmojiText {
             anchors.fill: parent
             text: thumbnailText
             color: "#FFFFFF"
@@ -117,14 +118,14 @@ Item {
             anchors.right: parent.right
             spacing: 4 * kgScaling
 
-            Text {
+            EmojiText {
                 text: senderName
                 font.bold: true
                 font.pixelSize: 12 * kgScaling
                 visible: !mergeMessage
             }
 
-            Text {
+            EmojiText {
                 anchors.bottom: parent.bottom
                 text: messageTime
                 color: "#999999"
@@ -147,7 +148,7 @@ Item {
                 asynchronous: true
             }
 
-            Text {
+            EmojiText {
                 text: forwardedFrom
                 font.bold: true
                 font.pixelSize: 12 * kgScaling
@@ -156,7 +157,7 @@ Item {
             }
         }
 
-        Text {
+        EmojiText {
             anchors.left: parent.left
             anchors.right: parent.right
 

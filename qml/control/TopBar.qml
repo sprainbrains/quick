@@ -1,5 +1,6 @@
 import QtQuick 2.0
 import "../dialog"
+import Kutegram 1.0
 
 Item {
     property string peerTitle: ""
@@ -134,7 +135,7 @@ Item {
                 color: peerThumbnailColor
                 radius: peerHeaderForum ? width * 0.28 : width / 2
 
-                Text {
+                EmojiText {
                     anchors.fill: parent
                     text: peerThumbnailText
                     color: "#FFFFFF"
@@ -175,7 +176,7 @@ Item {
                     anchors.right: parent.right
                     spacing: 4 * kgScaling
 
-                    Text {
+                    EmojiText {
                         elide: Text.ElideRight
                         text: peerTitle
                         font.bold: true
@@ -184,7 +185,7 @@ Item {
                     }
                 }
 
-                Text {
+                EmojiText {
                     text: peerTooltip
                     color: "#FFFFFF"
                     anchors.left: parent.left
@@ -215,7 +216,7 @@ Item {
             }
         }
 
-        Text {
+        EmojiText {
             id: appNameText
             anchors.left: parent.left
             width: parent.width

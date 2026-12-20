@@ -3,6 +3,7 @@ import "../dialog"
 import "../message"
 import "../control"
 import "../auth"
+import Kutegram 1.0
 
 Rectangle {
     id: authScreen
@@ -280,7 +281,7 @@ Rectangle {
         height: 40 * kgScaling
         visible: !root.authProgress
 
-        Text {
+        EmojiText {
             id: settingsText
             anchors.centerIn: parent
             font.bold: true

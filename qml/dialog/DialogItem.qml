@@ -1,4 +1,5 @@
 import QtQuick 2.0
+import Kutegram 1.0
 
 Item {
     width: 240
@@ -74,7 +75,7 @@ Item {
         color: thumbnailColor
         radius: isForum ? width * 0.28 : width / 2
 
-        Text {
+        EmojiText {
             anchors.fill: parent
             text: thumbnailText
             color: "#FFFFFF"
@@ -115,7 +116,7 @@ Item {
             anchors.right: parent.right
             height: lineHeight
 
-            Text {
+            EmojiText {
                 id: titleText
                 text: title
                 elide: Text.ElideRight
@@ -130,7 +131,7 @@ Item {
                 verticalAlignment: Text.AlignVCenter
             }
 
-            Text {
+            EmojiText {
                 id: messageTimeText
                 text: messageTime
                 color: "#999999"
@@ -147,7 +148,7 @@ Item {
             anchors.right: parent.right
             height: lineHeight
 
-            Text {
+            EmojiText {
                 id: messageSenderLabel
                 text: messageSenderName
                 color: messageSenderColor
@@ -158,7 +159,7 @@ Item {
                 verticalAlignment: Text.AlignVCenter
             }
 
-            Text {
+            EmojiText {
                 id: messageTextLabel
                 text: messageText
                 color: "#8D8D8D"
@@ -187,7 +188,7 @@ Item {
                 color: globalAccent
                 z: 2
 
-                Text {
+                EmojiText {
                     id: unreadText
                     anchors.centerIn: parent
                     text: unreadCount > 999 ? "999+" : String(unreadCount)

@@ -149,7 +149,7 @@ Item {
                             color: peerThumbnailColor
                             radius: width / 2
 
-                            Text {
+                            EmojiText {
                                 anchors.fill: parent
                                 text: peerThumbnailText
                                 color: "#FFFFFF"
@@ -177,7 +177,7 @@ Item {
                             source: peerAvatar
                         }
 
-                        Text {
+                        EmojiText {
                             id: avatarName
                             text: peerName
                             color: "#FFFFFF"
@@ -192,7 +192,7 @@ Item {
                             anchors.rightMargin: avatarRect.anchors.topMargin
                         }
 
-                        Text {
+                        EmojiText {
                             id: avatarUsername
                             text: peerUsername.length != 0 ? "@" + peerUsername : qsTr("no username")
                             color: "#FFFFFF"
@@ -256,7 +256,7 @@ Item {
                             anchors.fill: parent
                         }
 
-                        Text {
+                        EmojiText {
                             id: versionRow
                             anchors.bottom: parent.bottom
                             anchors.left: parent.left

@@ -1,4 +1,5 @@
 import QtQuick 2.0
+import Kutegram 1.0
 
 Item {
     id: buttonRoot
@@ -16,7 +17,7 @@ Item {
         color: globalAccent
     }
 
-    Text {
+    EmojiText {
         id: buttonText
         anchors.centerIn: parent
         text: qsTr("Next")

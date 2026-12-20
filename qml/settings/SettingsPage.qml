@@ -1,5 +1,6 @@
 import QtQuick 2.0
 import "../control"
+import Kutegram 1.0
 
 Rectangle {
     id: settingsPage
@@ -53,13 +54,13 @@ Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 2 * kgScaling
 
-                Text {
+                EmojiText {
                     text: qsTr("Proxy")
                     font.bold: true
                     font.pixelSize: 12 * kgScaling
                 }
 
-                Text {
+                EmojiText {
                     width: parent.width
                     elide: Text.ElideRight
                     text: proxyManager.activeSummary.length > 0 ? proxyManager.activeSummary : qsTr("Direct connection")
@@ -90,13 +91,13 @@ Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 2 * kgScaling
 
-                Text {
+                EmojiText {
                     text: qsTr("Data")
                     font.bold: true
                     font.pixelSize: 12 * kgScaling
                 }
 
-                Text {
+                EmojiText {
                     width: parent.width
                     elide: Text.ElideRight
                     text: qsTr("Cache size: %1").arg(cacheManager.formatSize(cacheManager.stats.total))

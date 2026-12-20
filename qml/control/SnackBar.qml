@@ -1,4 +1,5 @@
 import QtQuick 2.0
+import Kutegram 1.0
 
 Item {
     id: snackRoot
@@ -31,7 +32,7 @@ Item {
             }
         }
 
-        Text {
+        EmojiText {
             id: snackText
             anchors.left: parent.left
             anchors.right: parent.right

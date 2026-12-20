@@ -1,4 +1,5 @@
 import QtQuick 2.0
+import Kutegram 1.0
 
 Item {
     width: ListView.view.width
@@ -37,7 +38,7 @@ Item {
         }
     }
 
-    Text {
+    EmojiText {
         anchors.left: actionIcon.right
         anchors.top: parent.top
         anchors.right: parent.right

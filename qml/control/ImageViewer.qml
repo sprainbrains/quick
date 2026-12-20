@@ -1,4 +1,5 @@
 import QtQuick 2.0
+import Kutegram 1.0
 
 Item {
     id: imageViewer
@@ -284,7 +285,7 @@ Item {
         smooth: true
     }
 
-    Text {
+    EmojiText {
         property int scalingAnimated: scaling
 
         Behavior on scalingAnimated {

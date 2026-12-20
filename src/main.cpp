@@ -12,6 +12,7 @@
 #define KG_MAIN_EXPORT
 #endif
 #include "qmlapplicationviewer.h"
+#include "emojitext.h"
 
 #include <QFontDatabase>
 #include <QTextCodec>
@@ -131,6 +132,7 @@ KG_MAIN_EXPORT int main(int argc, char *argv[])
     qmlRegisterType<AvatarDownloader>("Kutegram", 1, 0, "AvatarDownloader");
     qmlRegisterType<FoldersModel>("Kutegram", 1, 0, "FoldersModel");
     qmlRegisterType<CurrentUserInfo>("Kutegram", 1, 0, "CurrentUserInfo");
+    qmlRegisterType<EmojiText>("Kutegram", 1, 0, "EmojiText");
     qmlRegisterUncreatableType<PlatformUtils>("Kutegram", 1, 0, "PlatformUtils", "PlatformUtils is uncreatable. Use platformUtils root property.");
 
     //TODO show status pane without button group on Symbian

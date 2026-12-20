@@ -1,4 +1,5 @@
 import QtQuick 2.0
+import Kutegram 1.0
 
 Item {
     height: ListView.view.height
@@ -23,7 +24,7 @@ Item {
             visible: icon.length != 0
         }
 
-        Text {
+        EmojiText {
             id: folderText
             anchors.verticalCenter: parent.verticalCenter
             text: title
@@ -43,7 +44,7 @@ Item {
             radius: height / 2
             color: "#E53935"
 
-            Text {
+            EmojiText {
                 id: unreadText
                 anchors.centerIn: parent
                 text: unreadCount > 999 ? "999+" : String(unreadCount)

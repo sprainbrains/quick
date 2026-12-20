@@ -1,6 +1,7 @@
 import QtQuick 2.0
 import "../control"
 import "../auth"
+import Kutegram 1.0
 
 Rectangle {
     id: dataPage
@@ -57,19 +58,19 @@ Rectangle {
                     anchors.rightMargin: 12 * kgScaling
                     spacing: 3 * kgScaling
 
-                    Text {
+                    EmojiText {
                         text: qsTr("Cache size")
                         color: "#8D8D8D"
                         font.pixelSize: 10 * kgScaling
                     }
 
-                    Text {
+                    EmojiText {
                         text: cacheManager.formatSize(cacheManager.stats.total)
                         font.bold: true
                         font.pixelSize: 16 * kgScaling
                     }
 
-                    Text {
+                    EmojiText {
                         text: qsTr("%1 files").arg(cacheManager.stats.totalFiles)
                         color: "#8D8D8D"
                         font.pixelSize: 10 * kgScaling
@@ -95,13 +96,13 @@ Rectangle {
 
                     Row {
                         width: parent.width
-                        Text {
+                        EmojiText {
                             width: parent.width * 2 / 3
                             text: qsTr("Avatars")
                             font.pixelSize: 11 * kgScaling
                             elide: Text.ElideRight
                         }
-                        Text {
+                        EmojiText {
                             width: parent.width / 3
                             horizontalAlignment: Text.AlignRight
                             text: cacheManager.formatSize(cacheManager.stats.avatars)
@@ -112,13 +113,13 @@ Rectangle {
 
                     Row {
                         width: parent.width
-                        Text {
+                        EmojiText {
                             width: parent.width * 2 / 3
                             text: qsTr("Photos")
                             font.pixelSize: 11 * kgScaling
                             elide: Text.ElideRight
                         }
-                        Text {
+                        EmojiText {
                             width: parent.width / 3
                             horizontalAlignment: Text.AlignRight
                             text: cacheManager.formatSize(cacheManager.stats.photos)
@@ -129,13 +130,13 @@ Rectangle {
 
                     Row {
                         width: parent.width
-                        Text {
+                        EmojiText {
                             width: parent.width * 2 / 3
                             text: qsTr("Chat list")
                             font.pixelSize: 11 * kgScaling
                             elide: Text.ElideRight
                         }
-                        Text {
+                        EmojiText {
                             width: parent.width / 3
                             horizontalAlignment: Text.AlignRight
                             text: cacheManager.formatSize(cacheManager.stats.dialogCache)
@@ -146,13 +147,13 @@ Rectangle {
 
                     Row {
                         width: parent.width
-                        Text {
+                        EmojiText {
                             width: parent.width * 2 / 3
                             text: qsTr("App cache")
                             font.pixelSize: 11 * kgScaling
                             elide: Text.ElideRight
                         }
-                        Text {
+                        EmojiText {
                             width: parent.width / 3
                             horizontalAlignment: Text.AlignRight
                             text: cacheManager.formatSize(cacheManager.stats.otherCache)

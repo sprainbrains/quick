@@ -264,7 +264,7 @@ Rectangle {
             }
         }
 
-        Text {
+        EmojiText {
             id: messageTip
             anchors.top: editContainer.top
             anchors.left: parent.left

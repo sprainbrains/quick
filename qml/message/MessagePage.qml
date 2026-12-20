@@ -155,7 +155,7 @@ Rectangle {
             color: "#E53935"
             z: 2
 
-            Text {
+            EmojiText {
                 id: badgeText
                 anchors.centerIn: parent
                 text: pageRoot.unreadBelow > 999 ? "999+" : String(pageRoot.unreadBelow)

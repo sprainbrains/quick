@@ -1,5 +1,6 @@
 import QtQuick 2.0
 import "../control"
+import Kutegram 1.0
 
 Rectangle {
     property string hint
@@ -10,7 +11,7 @@ Rectangle {
         width: parent.width * 2 / 3
         spacing: 5 * kgScaling
 
-        Text {
+        EmojiText {
             anchors.left: parent.left
             anchors.right: parent.right
             text: qsTr("Two-Step Verification")
@@ -19,7 +20,7 @@ Rectangle {
             font.pixelSize: 12 * kgScaling
         }
 
-        Text {
+        EmojiText {
             anchors.left: parent.left
             anchors.right: parent.right
             text: qsTr("Please enter your password.")
@@ -27,7 +28,7 @@ Rectangle {
             font.pixelSize: 12 * kgScaling
         }
 
-        Text {
+        EmojiText {
             anchors.left: parent.left
             anchors.right: parent.right
             text: qsTr("Hint: %1").arg(hint)

@@ -1,9 +1,10 @@
 import QtQuick 2.0
+import Kutegram 1.0
 
 Rectangle {
     color: "#FFFFFF"
 
-    Text {
+    EmojiText {
         anchors.centerIn: parent
         text: qsTr("Select a chat to start messaging")
         font.pixelSize: 12 * kgScaling

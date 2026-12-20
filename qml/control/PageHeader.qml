@@ -1,4 +1,5 @@
 import QtQuick 2.0
+import Kutegram 1.0
 
 Rectangle {
     id: headerRoot
@@ -19,7 +20,7 @@ Rectangle {
         asynchronous: true
     }
 
-    Text {
+    EmojiText {
         anchors.centerIn: parent
         width: parent.width - 80 * kgScaling
         horizontalAlignment: Text.AlignHCenter

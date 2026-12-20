@@ -1,4 +1,5 @@
 import QtQuick 2.0
+import Kutegram 1.0
 
 Rectangle {
     id: introPageRect
@@ -23,7 +24,7 @@ Rectangle {
             }
         }
 
-        Text {
+        EmojiText {
             anchors.left: parent.left
             anchors.right: parent.right
             text: "Kutegram"
@@ -33,7 +34,7 @@ Rectangle {
             font.pixelSize: 12 * kgScaling
         }
 
-        Text {
+        EmojiText {
             anchors.left: parent.left
             anchors.right: parent.right
             text: qsTr("Just another unofficial Telegram client.")

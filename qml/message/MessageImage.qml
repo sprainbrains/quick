@@ -1,5 +1,6 @@
 import QtQuick 2.0
 import "../control"
+import Kutegram 1.0
 
 Image {
     id: imageRoot
@@ -25,7 +26,7 @@ Image {
         anchors.fill: parent
         color: "gray"
 
-        Text {
+        EmojiText {
             anchors.fill: parent
             verticalAlignment: Text.AlignVCenter
             horizontalAlignment: Text.AlignHCenter

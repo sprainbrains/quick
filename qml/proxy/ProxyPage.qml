@@ -1,6 +1,7 @@
 import QtQuick 2.0
 import "../control"
 import "../auth"
+import Kutegram 1.0
 
 Rectangle {
     id: proxyPage
@@ -150,7 +151,7 @@ Rectangle {
                     border.color: proxyManager.activeIndex < 0 ? globalAccent : "#EEEEEE"
                     color: proxyManager.activeIndex < 0 ? "#E8EEF7" : "#FFFFFF"
 
-                    Text {
+                    EmojiText {
                         anchors.verticalCenter: parent.verticalCenter
                         anchors.left: parent.left
                         anchors.right: parent.right
@@ -186,13 +187,13 @@ Rectangle {
                             anchors.verticalCenter: parent.verticalCenter
                             spacing: 2 * kgScaling
 
-                            Text {
+                            EmojiText {
                                 text: modelData.typeName
                                 font.bold: true
                                 font.pixelSize: 12 * kgScaling
                             }
 
-                            Text {
+                            EmojiText {
                                 width: parent.width
                                 elide: Text.ElideRight
                                 text: modelData.server + ":" + modelData.port
@@ -209,7 +210,7 @@ Rectangle {
                             onClicked: proxyManager.setActiveProxy(index)
                         }
 
-                        Text {
+                        EmojiText {
                             id: pingText
                             anchors.right: deleteButton.left
                             anchors.rightMargin: 4 * kgScaling
@@ -272,7 +273,7 @@ Rectangle {
                     color: "#F5F5F5"
                     radius: 4 * kgScaling
 
-                    Text {
+                    EmojiText {
                         anchors.left: parent.left
                         anchors.leftMargin: 12 * kgScaling
                         anchors.verticalCenter: parent.verticalCenter
@@ -280,7 +281,7 @@ Rectangle {
                         font.pixelSize: 12 * kgScaling
                     }
 
-                    Text {
+                    EmojiText {
                         anchors.right: parent.right
                         anchors.rightMargin: 12 * kgScaling
                         anchors.verticalCenter: parent.verticalCenter
@@ -313,7 +314,7 @@ Rectangle {
                         anchors.topMargin: 8 * kgScaling
                         spacing: 4 * kgScaling
 
-                        Text {
+                        EmojiText {
                             text: qsTr("Auto-switch interval (seconds)")
                             font.pixelSize: 10 * kgScaling
                             color: "#8D8D8D"
@@ -385,7 +386,7 @@ Rectangle {
                             radius: 4 * kgScaling
                             color: proxyPage.editType == modelData.type ? globalAccent : "#E8E8E8"
 
-                            Text {
+                            EmojiText {
                                 anchors.centerIn: parent
                                 text: modelData.label
                                 color: proxyPage.editType == modelData.type ? "#FFFFFF" : "#000000"
@@ -404,7 +405,7 @@ Rectangle {
                     }
                 }
 
-                Text {
+                EmojiText {
                     text: qsTr("Server")
                     font.pixelSize: 10 * kgScaling
                     color: "#8D8D8D"
@@ -419,7 +420,7 @@ Rectangle {
                     onFocusReceived: editFlick.ensureVisible(serverEdit)
                 }
 
-                Text {
+                EmojiText {
                     text: qsTr("Port")
                     font.pixelSize: 10 * kgScaling
                     color: "#8D8D8D"
@@ -434,7 +435,7 @@ Rectangle {
                     onFocusReceived: editFlick.ensureVisible(portEdit)
                 }
 
-                Text {
+                EmojiText {
                     visible: proxyPage.editType == "mtproto"
                     text: qsTr("Secret")
                     font.pixelSize: 10 * kgScaling
@@ -451,7 +452,7 @@ Rectangle {
                     onFocusReceived: editFlick.ensureVisible(secretEdit)
                 }
 
-                Text {
+                EmojiText {
                     visible: proxyPage.editType != "mtproto"
                     text: qsTr("Username (optional)")
                     font.pixelSize: 10 * kgScaling
@@ -468,7 +469,7 @@ Rectangle {
                     onFocusReceived: editFlick.ensureVisible(userEdit)
                 }
 
-                Text {
+                EmojiText {
                     visible: proxyPage.editType != "mtproto"
                     text: qsTr("Password (optional)")
                     font.pixelSize: 10 * kgScaling
@@ -495,7 +496,7 @@ Rectangle {
                         onClicked: proxyPage.pingEditProxy()
                     }
 
-                    Text {
+                    EmojiText {
                         anchors.verticalCenter: parent.verticalCenter
                         text: proxyPage.editPingLabel(proxyManager.editPing)
                         color: proxyManager.editPing > 0 ? "#4CAF50"

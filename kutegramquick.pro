@@ -113,7 +113,8 @@ SOURCES +=  \
     src/emojicache.cpp \
     src/platformutils.cpp \
     src/proxymanager.cpp \
-    src/cachemanager.cpp
+    src/cachemanager.cpp \
+    src/emojitext.cpp
 
 HEADERS += \
     src/dialogsmodel.h \
@@ -128,7 +129,8 @@ HEADERS += \
     src/platformutils.h \
     src/proxymanager.h \
     src/cachemanager.h \
-    src/crashhandler.h
+    src/crashhandler.h \
+    src/emojitext.h
 
 OTHER_FILES += \
     qtc_packaging/debian_harmattan/rules \
@@ -139,7 +141,8 @@ OTHER_FILES += \
     qtc_packaging/debian_harmattan/changelog
 
 RESOURCES += \
-    resources.qrc
+    resources.qrc \
+    emoji.qrc
 
 TRANSLATIONS += \
     translations/kutegram_ru.ts

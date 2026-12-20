@@ -44,7 +44,7 @@ Rectangle {
         // finished with no result; before that (cold start, cached topics
         // still loading from disk/network) show a loading state instead of
         // falsely claiming there are no topics.
-        Text {
+        EmojiText {
             anchors.centerIn: parent
             visible: topicsView.count === 0 && !messagesModel.forumTopicsLoading
             text: qsTr("No topics")

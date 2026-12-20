@@ -1,5 +1,6 @@
 import QtQuick 2.0
 import "../control"
+import Kutegram 1.0
 
 Rectangle {
     width: 240 * kgScaling
@@ -156,14 +157,14 @@ Rectangle {
 
         Row {
             spacing: 5 * kgScaling
-            Text {
+            EmojiText {
                 text: mediaTitle
                 font.bold: true
                 font.pixelSize: 12 * kgScaling
             }
         }
 
-        Text {
+        EmojiText {
             text: mediaText
             color: "#8D8D8D"
             font.pixelSize: 12 * kgScaling
@@ -176,7 +177,7 @@ Rectangle {
         anchors.fill: parent
         color: "gray"
 
-        Text {
+        EmojiText {
             anchors.fill: parent
             verticalAlignment: Text.AlignVCenter
             horizontalAlignment: Text.AlignHCenter
